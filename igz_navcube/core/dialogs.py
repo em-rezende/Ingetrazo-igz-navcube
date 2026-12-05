@@ -25,8 +25,8 @@ except ImportError:
     SIZE_RANGE = _mod.SIZE_RANGE
     NavCubeSettings = _mod.NavCubeSettings
     tr = _mod.tr
-    
-    
+
+
 def _slider_row(lo, hi, value, suffix):
     box = QWidget()
     lay = QHBoxLayout(box)
@@ -67,21 +67,41 @@ class SettingsDialog(QDialog):
         self._corner.setCurrentIndex(CORNERS.index(settings.corner))
         form.addRow(tr("navcube.settings.corner"), self._corner)
 
-        # Criando os Checkboxes
         self._hover = QCheckBox(tr("navcube.settings.hover_opaque"))
         self._hover.setChecked(settings.hover_opaque)
-        
+
         self._animate = QCheckBox(tr("navcube.settings.animate"))
         self._animate.setChecked(settings.animate)
-        
+
+        self._home_btn = QCheckBox(
+            tr("navcube.settings.show_home_btn")
+            if tr("navcube.settings.show_home_btn") != "navcube.settings.show_home_btn"
+            else "Show home view"
+        )
+        self._home_btn.setChecked(getattr(settings, "show_home_btn", True))
+
         self._arrows = QCheckBox(tr("navcube.settings.show_arrows"))
         self._arrows.setChecked(settings.show_arrows)
-        
+
         self._compass = QCheckBox(tr("navcube.settings.show_compass"))
         self._compass.setChecked(getattr(settings, "show_compass", True))
-        
-        # CORREÇÃO: Adicionando todos, incluindo o compass, ao formulário
-        for cb in (self._hover, self._animate, self._arrows, self._compass):
+
+        self._persp_btn = QCheckBox(
+            tr("navcube.settings.show_perspective_btn")
+            if tr("navcube.settings.show_perspective_btn") != "navcube.settings.show_perspective_btn"
+            else "Show perspective button"
+        )
+        self._persp_btn.setChecked(getattr(settings, "show_perspective_btn", True))
+
+        self._styles_btn = QCheckBox(
+            tr("navcube.settings.show_visual_styles")
+            if tr("navcube.settings.show_visual_styles") != "navcube.settings.show_visual_styles"
+            else "Show visual styles arrow"
+        )
+        self._styles_btn.setChecked(getattr(settings, "show_visual_styles", True))
+
+        for cb in (self._hover, self._animate, self._home_btn, self._arrows,
+                   self._compass, self._persp_btn, self._styles_btn):
             form.addRow(cb)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel
@@ -91,13 +111,12 @@ class SettingsDialog(QDialog):
         buttons.button(QDialogButtonBox.RestoreDefaults).clicked.connect(self._restore)
         form.addRow(buttons)
 
-        # Conectando os sinais
         self._opacity.valueChanged.connect(self._apply)
         self._size.valueChanged.connect(self._apply)
         self._corner.currentIndexChanged.connect(self._apply)
-        
-        # CORREÇÃO: Loop único e correto
-        for cb in (self._hover, self._animate, self._arrows, self._compass):
+
+        for cb in (self._hover, self._animate, self._home_btn, self._arrows,
+                   self._compass, self._persp_btn, self._styles_btn):
             cb.toggled.connect(self._apply)
 
     def _apply(self, *_):
@@ -107,8 +126,11 @@ class SettingsDialog(QDialog):
         s.corner = self._corner.currentData()
         s.hover_opaque = self._hover.isChecked()
         s.animate = self._animate.isChecked()
+        s.show_home_btn = self._home_btn.isChecked()
         s.show_arrows = self._arrows.isChecked()
-        s.show_compass = self._compass.isChecked()  # CORREÇÃO: Lendo o compasso
+        s.show_compass = self._compass.isChecked()
+        s.show_perspective_btn = self._persp_btn.isChecked()
+        s.show_visual_styles = self._styles_btn.isChecked()
         s.clamp()
         self._on_change(s)
 
@@ -119,8 +141,11 @@ class SettingsDialog(QDialog):
         self._corner.setCurrentIndex(CORNERS.index(d.corner))
         self._hover.setChecked(d.hover_opaque)
         self._animate.setChecked(d.animate)
+        self._home_btn.setChecked(d.show_home_btn)
         self._arrows.setChecked(d.show_arrows)
-        self._compass.setChecked(d.show_compass)  # CORREÇÃO: Resetando o compasso
+        self._compass.setChecked(d.show_compass)
+        self._persp_btn.setChecked(d.show_perspective_btn)
+        self._styles_btn.setChecked(d.show_visual_styles)
 
     def accept(self):
         self._s.save()

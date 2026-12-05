@@ -1,7 +1,7 @@
 """
 igz_navcube.core.core - Translations (KEYS), persisted settings, and host adapter.
 
-Version: 1.0.1
+Version: 1.1.0
 Author: Ezequiel Mendonça Rezende (ARK-Z Arquitetura Ltda)
 License: GPL-3.0-or-later
 """
@@ -10,9 +10,11 @@ import os
 import re
 import time
 import traceback
+import unicodedata
 from dataclasses import dataclass, fields
 
 from PySide6.QtCore import QLocale, QSettings, Qt
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QApplication, QMainWindow, QWidget
 
 try:                                    # Qt6: lives in its own module
@@ -47,13 +49,51 @@ def _host_language() -> str:
     return QLocale().name().replace("_", "-")
 
 
+def _host_tr(text):
+    """Translate ``text`` with IngeTrazo's own catalogue, when available.
+
+    The host's menus use its translation for every language it ships (27
+    today), while this plugin only bundles 7. Matching through
+    ``core.i18n.tr`` keeps the Visual Styles and Projection commands working
+    in the other languages even when the plugin's own labels fall back to
+    English.
+    """
+    try:
+        from core.i18n import tr as host_tr
+        return host_tr(text)
+    except Exception:
+        return text
+
+
+def _locale_candidates(locale):
+    """Translation files that may serve ``locale``, best match first.
+
+    IngeTrazo reports the selected code (``pt-BR``, ``zh-CN``…), while the
+    bundled files use the base language where that is unambiguous.  The two
+    Chinese catalogues are kept apart on purpose: the plugin ships Simplified
+    Chinese (``zh.json``) only, so ``zh-TW`` stays in English instead of
+    showing Simplified text.
+    """
+    yield locale
+    base = locale.split("-")[0]
+    if base == "zh":
+        if locale in ("zh-CN", "zh-SG") or locale.startswith("zh-Hans"):
+            yield "zh"
+    elif base != locale:
+        yield base
+
+
 def load_language(locale=None):
     """Load en-US (base keys) and overlay the requested locale, if a file exists."""
     global _strings
     data = _read_json(DEFAULT_LOCALE)
     locale = locale or _host_language()
     if locale != DEFAULT_LOCALE:
-        data.update(_read_json(locale))
+        for candidate in _locale_candidates(locale):
+            extra = _read_json(candidate)
+            if extra:
+                data.update(extra)
+                break
     _strings = data
 
 
@@ -82,8 +122,11 @@ class NavCubeSettings:
     corner: str = "top_right"
     hover_opaque: bool = True    # become 100% opaque while the mouse is over it
     animate: bool = True
+    show_home_btn: bool = True
     show_arrows: bool = True
     show_compass: bool = True
+    show_perspective_btn: bool = True
+    show_visual_styles: bool = True
 
     _ORG = "IngeTrazo"
     _APP = "igz_navcube"
@@ -122,7 +165,7 @@ class NavCubeSettings:
 
 # ----------------------------------------------------------- host adapter
 class Host:
-    """Everything the plugin needs from IngeTrazo. Implement these five methods.
+    """Everything the plugin needs from IngeTrazo.
 
     Camera vectors are world-space tuples (x, y, z) in a Z-up system:
       toward = direction from the target (orbit center) to the eye
@@ -147,11 +190,111 @@ class Host:
     def add_toolbar(self, toolbar):
         raise NotImplementedError
 
+    def standard_view(self, name: str) -> bool:
+        """Put the view on a standard orientation (same presets as ``Standard Views``).
+
+        Uses the public ``OrbitCamera.set_view(name)`` first and refreshes the
+        viewport, so the plugin never depends on the window's private
+        ``_on_standard_view``; that call is kept only as a fallback for older
+        hosts that have no ``set_view``.
+
+        name ∈ {'top','bottom','front','back','right','left','iso'}.
+        Returns True when applied; otherwise the caller keeps the old
+        ``frame_for_direction`` path.
+        """
+        vp = self.viewport_widget()
+        cam = getattr(vp, "camera", None) if vp is not None else None
+        set_view = getattr(cam, "set_view", None)
+        if callable(set_view):
+            try:
+                set_view(name)
+                invalidate = getattr(self, "_invalidate_viewport_caches", None)
+                if callable(invalidate):
+                    invalidate(vp)
+                elif vp is not None:
+                    vp.update()
+                return True
+            except Exception:
+                traceback.print_exc()
+
+        win = self.main_window()
+        fn = getattr(win, "_on_standard_view", None) if win is not None else None
+        if not callable(fn):
+            return False
+        try:
+            fn(name)
+            return True
+        except Exception:
+            traceback.print_exc()
+            return False
+
+    def get_perspective(self):
+        """Return True if perspective projection is active, False otherwise."""
+        return True
+
+    def set_perspective(self, enabled: bool):
+        """Set perspective (True) or parallel/orthographic (False) projection."""
+        raise NotImplementedError
+
+    def get_visual_style(self):
+        """Return active visual style key/name if available, else None."""
+        return None
+
+    def set_visual_style(self, style_key: str):
+        """Apply a visual style key/name if available."""
+        raise NotImplementedError
+
+    def get_style_flag(self, flag_key: str) -> bool:
+        """Return state of a style flag (toggle_xray, edges, profiles, back_edges)."""
+        return False
+
+    def set_style_flag(self, flag_key: str, enabled: bool) -> bool:
+        """Toggle or set a style flag (toggle_xray, edges, profiles, back_edges)."""
+        return False
+
 
 _CAM_NAMES = ("camera", "cam", "_camera", "_cam", "active_camera")
 _EYE_NAMES = ("eye", "position", "pos", "location")
 _TGT_NAMES = ("target", "center", "look_at", "lookat", "focus", "pivot")
 _UP_NAMES = ("up", "up_vector")
+
+#: IngeTrazo translates its menus, so these are the ``Camera`` / ``Style``
+#: titles in the languages this plugin ships (``_norm_label`` removes the
+#: accents: ``Cámara``/``Câmera``/``Caméra`` all become ``camara``/``camera``).
+_CAMERA_MENU_TITLES = frozenset({"camera", "camara", "kamera", "相机"})
+_STYLE_MENU_TITLES = frozenset({"style", "estilo", "stile", "stil", "样式"})
+
+#: English label of every style/flag the host menu offers. The translated
+#: label from this plugin's i18n is tried first, then these.
+_STYLE_LABELS = {
+    "default": ("Default",),
+    "architectural": ("Architectural",),
+    "shaded": ("Shaded",),
+    "hidden_line": ("Hidden line", "Hidden Line"),
+    "monochrome": ("Monochrome",),
+    "wireframe": ("Wireframe",),
+    "xray": ("X-ray", "Xray"),
+    "toggle_xray": ("Toggle X-ray", "Toggle Xray"),
+    "edges": ("Edges",),
+    "profiles": ("Profiles",),
+    "back_edges": ("Back edges",),
+}
+
+#: English source strings of the host's style menu; ``_host_tr`` turns them
+#: into the host's current language, whatever it is.
+_STYLE_SOURCE = {
+    "default": "Default",
+    "architectural": "Architectural",
+    "shaded": "Shaded",
+    "hidden_line": "Hidden line",
+    "monochrome": "Monochrome",
+    "wireframe": "Wireframe",
+    "xray": "X-ray",
+    "toggle_xray": "Toggle X-ray",
+    "edges": "Edges",
+    "profiles": "Profiles",
+    "back_edges": "Back edges",
+}
 
 
 def _first_attr(obj, names):
@@ -191,6 +334,14 @@ def _like(old, tup):
     return tuple(tup)
 
 
+def _norm_label(text) -> str:
+    """Lowercase, drop ``&``/accents and collapse spaces, for menu matching."""
+    text = (text or "").replace("&", "").lower()
+    decomposed = unicodedata.normalize("NFKD", text)
+    text = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return " ".join(text.split())
+
+
 try:
     from shiboken6 import isValid as _valid
 except ImportError:                     # pragma: no cover
@@ -202,10 +353,10 @@ def _area(w):
 
 
 class IngeTrazoHost(Host):
-    """Adapter for the real application (best-effort discovery).
+    """Adapter for IngeTrazo v0.6.4.2 (best-effort discovery).
 
     Window, viewport and camera are discovered by name. The canonical camera
-    is ``vp.camera`` (a ``core.camera.OrbitCamera``) with ``eye``, ``target``
+    is ``vp.camera`` (``core.camera.OrbitCamera``) with ``eye``, ``target``
     and ``up`` attributes, updated via ``cam.place(...)`` followed by
     ``vp.update()``.
     """
@@ -216,6 +367,13 @@ class IngeTrazoHost(Host):
         self.app = app
         self._diagnosed = False
         self._vp_cache = (None, 0.0)
+        self._current_style = None
+        self._style_flags = {
+            "toggle_xray": False,
+            "edges": True,
+            "profiles": True,       # IngeTrazo's Style.profiles default
+            "back_edges": False,
+        }
 
     # -- window / viewport / toolbar
     def main_window(self):
@@ -226,7 +384,7 @@ class IngeTrazoHost(Host):
                 return w
         wins = [w for w in QApplication.topLevelWidgets()
                 if isinstance(w, QMainWindow) and w.isVisible()]
-        if not wins:                       # custom (non-QMainWindow) top-level window
+        if not wins:
             wins = [w for w in QApplication.topLevelWidgets()
                     if w.isVisible() and not (w.windowFlags() & Qt.Tool)]
         if not wins:
@@ -275,18 +433,12 @@ class IngeTrazoHost(Host):
         win = self.main_window()
         if isinstance(win, QMainWindow):
             win.addToolBar(Qt.TopToolBarArea, toolbar)
-        else:                              # no QMainWindow: float it as a tool window
+        else:
             toolbar.setWindowFlags(Qt.Tool | Qt.WindowStaysOnTopHint)
         toolbar.show()
 
     # -- camera
     def _find_orbit_camera(self):
-        """Return ``(vp, camera)`` where ``camera`` is the IngeTrazo OrbitCamera.
-
-        The canonical source of truth in IngeTrazo is ``vp.camera`` with
-        ``.eye`` / ``.target`` / ``.up``. Falls back to ``(vp, None)`` when
-        the attribute is missing or malformed.
-        """
         vp = self.viewport_widget()
         if vp is None:
             return None, None
@@ -303,12 +455,10 @@ class IngeTrazoHost(Host):
         return [o for o in owners if o is not None]
 
     def _camera(self):
-        # 1) caminho canônico: vp.camera (OrbitCamera do IngeTrazo)
         _vp, cam = self._find_orbit_camera()
         if cam is not None:
             return cam, ("eye", cam.eye), ("target", cam.target), ("up", cam.up)
 
-        # 2) fallback antigo (não usado quando vp.camera existe)
         for owner in self._owners():
             for cand in (owner, *[_first_attr(owner, (n,))[1] for n in _CAM_NAMES]):
                 if cand is None:
@@ -339,7 +489,6 @@ class IngeTrazoHost(Host):
         return (x, z, -y) if self.Y_UP else (x, y, z)
 
     def _invalidate_viewport_caches(self, vp):
-        """Request a viewport redraw after camera updates."""
         if vp is not None:
             try:
                 vp.update()
@@ -355,9 +504,17 @@ class IngeTrazoHost(Host):
         eye_attr = cam.eye
         eye = eye_attr() if callable(eye_attr) else eye_attr
 
+        up_attr = getattr(cam, "up_vector", None)
+        if up_attr is None:
+            up_attr = cam.up
+        try:
+            up = up_attr() if callable(up_attr) else up_attr
+        except Exception:
+            up = cam.up
+
         e = self._zup(_to_tuple(eye))
         t = self._zup(_to_tuple(cam.target))
-        u = self._zup(_to_tuple(cam.up))
+        u = self._zup(_to_tuple(up))
         return (e[0] - t[0], e[1] - t[1], e[2] - t[2]), u
 
     def set_camera(self, toward, up):
@@ -366,7 +523,6 @@ class IngeTrazoHost(Host):
             self._diagnose()
             raise NotImplementedError(tr("navcube.error.camera_unavailable"))
 
-        # lê eye atual (pode ser método) e target
         eye_attr = cam.eye
         eye = eye_attr() if callable(eye_attr) else eye_attr
         e = self._zup(_to_tuple(eye))
@@ -375,14 +531,12 @@ class IngeTrazoHost(Host):
         n = sum(c * c for c in toward) ** 0.5 or 1.0
         new_eye = tuple(t[i] + dist * toward[i] / n for i in range(3))
 
-        # Converte para o sistema nativo do IngeTrazo (QVector3D, Y-up se for o caso)
         native_eye = self._native(new_eye)
         native_target = self._native(t)
 
         eye_vec = _like(eye, native_eye)
         tgt_vec = _like(cam.target, native_target)
 
-        # Caminho canônico: place() atualiza eye/target/up/view_matrix
         placed = False
         try:
             if hasattr(cam, "place"):
@@ -391,13 +545,224 @@ class IngeTrazoHost(Host):
         except Exception:
             traceback.print_exc()
 
-        # Fallback: escreve eye/up manualmente apenas se place() não existir/falhar
         if not placed:
             setattr(cam, "eye", eye_vec)
             setattr(cam, "up", _like(cam.up, self._native(up)))
 
-        if vp is not None:
+        self._invalidate_viewport_caches(vp)
+
+    def _find_action_by_keywords(self, keywords):
+        win = self.main_window()
+        if win is None:
+            return None
+        needles = [k.lower().replace("_", " ").replace("-", " ") for k in keywords]
+        for act in win.findChildren(QAction):
+            raw = f"{act.objectName() or ''} {act.text() or ''}".replace("&", "").lower()
+            norm = " ".join(raw.replace("_", " ").replace("-", " ").split())
+            if any(n in norm for n in needles):
+                return act
+        return None
+
+    def _find_camera_style_menu(self):
+        win = self.main_window()
+        if not isinstance(win, QMainWindow):
+            return None
+        menubar = win.menuBar()
+        if menubar is None:
+            return None
+
+        camera_titles = set(_CAMERA_MENU_TITLES)
+        style_titles = set(_STYLE_MENU_TITLES)
+        camera_titles.add(_norm_label(_host_tr("Camera")))
+        style_titles.add(_norm_label(_host_tr("Style")))
+
+        for top_act in menubar.actions():
+            top_menu = top_act.menu()
+            if top_menu is None:
+                continue
+            if _norm_label(top_menu.title()) not in camera_titles:
+                continue
+            for sub_act in top_menu.actions():
+                sub_menu = sub_act.menu()
+                if (sub_menu is not None
+                        and _norm_label(sub_menu.title()) in style_titles):
+                    return sub_menu
+        return None
+
+    def _style_menu_actions(self):
+        menu = self._find_camera_style_menu()
+        if menu is None:
+            return []
+        return [a for a in menu.actions() if not a.isSeparator() and (a.text() or "").strip()]
+
+    def _style_candidates(self, key: str):
+        """Labels the host may use for a style/flag, in every supported language."""
+        candidates = list(_STYLE_LABELS.get(key, (key.replace("_", " ").title(),)))
+        source = _STYLE_SOURCE.get(key)
+        if source:
+            host_label = _host_tr(source)
+            if host_label and host_label not in candidates:
+                candidates.append(host_label)
+        for tr_key in (f"navcube.style.{key}", f"navcube.style_flag.{key}"):
+            label = tr(tr_key)
+            if label != tr_key and label not in candidates:
+                candidates.append(label)
+        return candidates
+
+    def _find_style_menu_action(self, key: str):
+        needles = {_norm_label(n) for n in self._style_candidates(key)}
+        for act in self._style_menu_actions():
+            if _norm_label(act.text()) in needles:
+                return act
+        return None
+
+    # -- projection (perspective / parallel)
+    def get_perspective(self):
+        _vp, cam = self._find_orbit_camera()
+        for obj in (cam, *self._owners()):
+            if obj is None:
+                continue
+            for attr in ("perspective", "is_perspective", "use_perspective"):
+                if hasattr(obj, attr):
+                    val = getattr(obj, attr)
+                    val = val() if callable(val) else val
+                    if isinstance(val, bool):
+                        return val
+            for attr in ("projection", "projection_mode", "proj_mode"):
+                if hasattr(obj, attr):
+                    val = getattr(obj, attr)
+                    val = val() if callable(val) else val
+                    if isinstance(val, str):
+                        low = val.lower()
+                        if "ortho" in low or "parallel" in low:
+                            return False
+                        if "persp" in low:
+                            return True
+                    elif val is not None:
+                        return bool(val)
+        return True
+
+    def set_perspective(self, enabled: bool):
+        enabled = bool(enabled)
+        vp, cam = self._find_orbit_camera()
+
+        for obj in (cam, vp, getattr(self.app, "viewport", None), self.app):
+            if obj is None:
+                continue
+            set_projection = getattr(obj, "set_projection", None)
+            if callable(set_projection):
+                try:
+                    set_projection("perspective" if enabled else "parallel")
+                    self._invalidate_viewport_caches(vp)
+                    return True
+                except Exception:
+                    pass
+            for fn_name in ("set_perspective", "setPerspective"):
+                fn = getattr(obj, fn_name, None)
+                if callable(fn):
+                    try:
+                        fn(enabled)
+                        self._invalidate_viewport_caches(vp)
+                        return True
+                    except Exception:
+                        pass
+            for attr in ("perspective", "is_perspective", "use_perspective"):
+                if hasattr(obj, attr) and not callable(getattr(obj, attr)):
+                    try:
+                        setattr(obj, attr, enabled)
+                        self._invalidate_viewport_caches(vp)
+                        return True
+                    except Exception:
+                        pass
+            for attr in ("projection", "projection_mode", "proj_mode"):
+                if hasattr(obj, attr) and not callable(getattr(obj, attr)):
+                    cur = getattr(obj, attr)
+                    if isinstance(cur, str):
+                        try:
+                            setattr(obj, attr, "perspective" if enabled else "parallel")
+                            self._invalidate_viewport_caches(vp)
+                            return True
+                        except Exception:
+                            pass
+
+        act = self._find_action_by_keywords(("perspective", "perspectiva", "parallel", "ortho"))
+        if act is not None:
             try:
-                vp.update()
+                if act.isCheckable():
+                    if act.isChecked() != enabled:
+                        act.trigger()
+                else:
+                    act.trigger()
+                self._invalidate_viewport_caches(vp)
+                return True
+            except Exception:
+                pass
+
+        self._invalidate_viewport_caches(vp)
+        return False
+
+    # -- visual styles
+    def get_visual_style(self):
+        for key in ("default", "architectural", "shaded", "hidden_line", "monochrome", "wireframe", "xray"):
+            act = self._find_style_menu_action(key)
+            if act is not None and act.isCheckable() and act.isChecked():
+                self._current_style = key
+                return key
+        return self._current_style
+
+    def set_visual_style(self, style_key: str):
+        key = (style_key or "").strip().lower().replace(" ", "_").replace("-", "_")
+        if not key:
+            return False
+        vp = self.viewport_widget()
+        act = self._find_style_menu_action(key)
+        if act is not None:
+            try:
+                if act.isCheckable() and not act.isChecked():
+                    act.trigger()
+                elif not act.isCheckable():
+                    act.trigger()
+                self._current_style = key
+                if key == "xray":
+                    self._style_flags["toggle_xray"] = True
+                self._invalidate_viewport_caches(vp)
+                return True
             except Exception:
                 traceback.print_exc()
+
+        self._invalidate_viewport_caches(vp)
+        return False
+
+    def get_style_flag(self, flag_key: str) -> bool:
+        key = (flag_key or "").strip().lower().replace(" ", "_").replace("-", "_")
+        act = self._find_style_menu_action(key)
+        if act is not None and act.isCheckable():
+            val = bool(act.isChecked())
+            self._style_flags[key] = val
+            return val
+        return bool(self._style_flags.get(key, False))
+
+    def set_style_flag(self, flag_key: str, enabled: bool) -> bool:
+        key = (flag_key or "").strip().lower().replace(" ", "_").replace("-", "_")
+        enabled = bool(enabled)
+        vp = self.viewport_widget()
+        act = self._find_style_menu_action(key)
+        if act is not None:
+            try:
+                if act.isCheckable():
+                    if act.isChecked() != enabled:
+                        act.trigger()
+                else:
+                    act.trigger()
+                new_state = bool(act.isChecked()) if act.isCheckable() else enabled
+                self._style_flags[key] = new_state
+                if key == "toggle_xray":
+                    self._current_style = "xray" if new_state else self._current_style
+                self._invalidate_viewport_caches(vp)
+                return True
+            except Exception:
+                traceback.print_exc()
+
+        self._style_flags[key] = enabled
+        self._invalidate_viewport_caches(vp)
+        return False

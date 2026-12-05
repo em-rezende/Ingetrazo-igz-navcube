@@ -3,7 +3,7 @@
   "navcube.action.toggle": "NavCube",
   "navcube.action.toggle.tip": "Mostra o nascondi il cubo di navigazione",
   "navcube.action.settings": "Impostazioni NavCube",
-  "navcube.action.settings.tip": "Regola opacità e dimensione del NavCube",
+  "navcube.action.settings.tip": "Regola l'aspetto e i controlli del NavCube",
 
   "navcube.settings.title": "Impostazioni NavCube",
   "navcube.settings.opacity": "Opacità",
@@ -11,8 +11,11 @@
   "navcube.settings.corner": "Posizione",
   "navcube.settings.hover_opaque": "Opacità massima al passaggio del mouse",
   "navcube.settings.animate": "Anima transizioni vista",
+  "navcube.settings.show_home_btn": "Mostra vista iniziale",
   "navcube.settings.show_arrows": "Mostra frecce di orbita",
   "navcube.settings.show_compass": "Mostra bussola (N/S/E/W)",
+  "navcube.settings.show_perspective_btn": "Mostra pulsante prospettiva",
+  "navcube.settings.show_visual_styles": "Mostra freccia stili visivi",
 
   "navcube.corner.top_right": "In alto a destra",
   "navcube.corner.top_left": "In alto a sinistra",
@@ -27,11 +30,26 @@
   "navcube.face.left": "SINISTRA",
 
   "navcube.view.home": "Vista iniziale",
+  "navcube.perspective.toggle": "Alterna Prospettiva / Parallela",
+  "navcube.visual_style.menu": "Stili visivi",
   "navcube.arrow.up": "Orbita verso l'alto",
   "navcube.arrow.down": "Orbita verso il basso",
   "navcube.arrow.left": "Orbita a sinistra",
   "navcube.arrow.right": "Orbita a destra",
   "navcube.compass.orbit_z": "Orbita attorno all'asse Z",
+
+  "navcube.style.default": "Predefinito",
+  "navcube.style.architectural": "Architettonico",
+  "navcube.style.shaded": "Ombreggiato",
+  "navcube.style.hidden_line": "Linee nascoste",
+  "navcube.style.monochrome": "Monocromatico",
+  "navcube.style.wireframe": "Wireframe",
+  "navcube.style.xray": "Raggi X",
+
+  "navcube.style_flag.toggle_xray": "Attiva/disattiva raggi X",
+  "navcube.style_flag.edges": "Spigoli",
+  "navcube.style_flag.profiles": "Profili",
+  "navcube.style_flag.back_edges": "Spigoli posteriori",
 
   "navcube.error.camera_unavailable": "NavCube: accesso alla fotocamera non implementato nell'adattatore host (vedi core.py, IngeTrazoHost)."
 }

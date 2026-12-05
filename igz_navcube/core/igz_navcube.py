@@ -1,7 +1,7 @@
 """
 igz_navcube.core.igz_navcube - Plugin lifecycle, toolbar, and menu commands.
 
-Version: 1.0.1
+Version: 1.1.0
 Author: Ezequiel Mendonça Rezende (ARK-Z Arquitetura Ltda)
 License: GPL-3.0-or-later
 """
@@ -186,17 +186,45 @@ class NavCubePlugin:
         menubar.addMenu(ext_menu)
         return ext_menu, True
 
-    def _setup_menu(self):
+    def _extension_submenu(self):
+        """The NavCube submenu, preferably through the host's public API.
+
+        ``ExtensionApp.add_menu`` places it in the real Extensions menu — in
+        any language, above the manager's own entries and registered as this
+        extension's submenu. Older hosts without that call fall back to
+        finding (or creating) an Extensions menu by title.
+        """
+        app = getattr(self.host, "app", None)
+        adder = getattr(app, "add_menu", None)
+        if callable(adder):
+            try:
+                sub = adder("NavCube")
+            except Exception:
+                sub = None
+            if sub is not None:
+                sub.setObjectName("igz_navcube_menu")
+                parent = sub.parentWidget()
+                self._extensions_menu = parent if isinstance(parent, QMenu) else None
+                self._created_extensions_menu = False
+                return sub
+
         win = self.host.main_window()
         ext_menu, created = self._find_or_create_extensions_menu(win)
         if ext_menu is None:
-            return
+            return None
 
         self._extensions_menu = ext_menu
         self._created_extensions_menu = created
 
         sub = QMenu("NavCube", ext_menu)
         sub.setObjectName("igz_navcube_menu")
+        ext_menu.addMenu(sub)
+        return sub
+
+    def _setup_menu(self):
+        sub = self._extension_submenu()
+        if sub is None:
+            return
 
         act_toggle = QAction(
             _svg_icon("navcube.svg", icon_cube),
@@ -218,7 +246,6 @@ class NavCubePlugin:
 
         sub.addAction(act_toggle)
         sub.addAction(act_settings)
-        ext_menu.addMenu(sub)
 
         self._navcube_menu = sub
         self._menu_toggle_action = act_toggle

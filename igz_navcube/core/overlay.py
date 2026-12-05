@@ -1,13 +1,14 @@
 """Viewport overlay widget that draws and drives the navigation cube."""
 import math
 import time
+import traceback
 
 from PySide6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QRectF, Qt,
                             QTimer, QVariantAnimation)
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QPainter,
                            QPainterPath, QPen, QPolygonF, QTransform,
                            QWheelEvent)
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 try:
     from shiboken6 import isValid as _valid
@@ -41,19 +42,19 @@ except ImportError:
     nm = _get_mod("_igz_navcube_math", "navcube_math.py")
     tr = _get_mod("_igz_navcube_core", "core.py").tr
 
-PAD = 24                 # room around the cube for arrows and the home button
-MARGIN = 12              # distance from the viewport border
+PAD = 24
+BOTTOM_EXTRA = 26
+MARGIN = 12
 DRAG_DEG_PER_PX = 0.6
 DRAG_THRESHOLD_PX = 4
 
-COL_FACE = QColor(236, 240, 245)  # Cor de preenchimento das faces principais
-COL_EDGE = QColor(211, 217, 224)  # Cor de preenchimento das faixas das arestas
-COL_LINE = QColor(110, 120, 135)  # Cor da linha de contorno (a "moldura" em si)
-COL_TEXT = QColor(45, 52, 64)     # Cor do texto
+COL_FACE = QColor(236, 240, 245)
+COL_EDGE = QColor(211, 217, 224)
+COL_LINE = QColor(110, 120, 135)
+COL_TEXT = QColor(45, 52, 64)
 COL_HOVER = QColor(70, 150, 235)
 COL_ICON = QColor(105, 115, 130)
 
-# Cores do Compasso
 COL_COMPASS_RING = QColor(211, 217, 224, 90)
 COL_COMPASS_TEXT = QColor(123, 126, 134, 220)
 
@@ -62,7 +63,6 @@ COMPASS_R_OUTER = 2.0
 COMPASS_R_INNER = 1.6
 COMPASS_R_LABEL = 1.8
 
-# N (+Y) -> Back, S (-Y) -> Front, E (+X) -> Right, W (-X) -> Left
 COMPASS_CARDINALS = (
     ("N", (0.0, COMPASS_R_LABEL), (0, 1, 0), "back"),
     ("S", (0.0, -COMPASS_R_LABEL), (0, -1, 0), "front"),
@@ -72,11 +72,35 @@ COMPASS_CARDINALS = (
 
 ARROW_STEPS = {"up": (0, 90), "down": (0, -90), "left": (-90, 0), "right": (90, 0)}
 
+CANONICAL_VIEWS = {
+    (0, 0, 1):  "top",
+    (0, 0, -1): "bottom",
+    (0, -1, 0): "front",
+    (0, 1, 0):  "back",
+    (1, 0, 0):  "right",
+    (-1, 0, 0): "left",
+}
+
+VISUAL_STYLE_EXCLUSIVE = (
+    ("default", "Default"),
+    ("architectural", "Architectural"),
+    ("shaded", "Shaded"),
+    ("hidden_line", "Hidden line"),
+    ("monochrome", "Monochrome"),
+    ("wireframe", "Wireframe"),
+    ("xray", "X-ray"),
+)
+
+VISUAL_STYLE_FLAGS = (
+    ("toggle_xray", "Toggle X-ray"),
+    ("edges", "Edges"),
+    ("profiles", "Profiles"),
+    ("back_edges", "Back edges"),
+)
+
 
 class NavCubeOverlay(QWidget):
-    """The cube lives in its own frameless, translucent tool window that follows
-    the visible viewport. It never paints inside the viewport (GL) widget, so it
-    cannot leave artifacts there, and it survives tab / document switches."""
+    """Frameless, translucent overlay widget that follows the active viewport."""
 
     def __init__(self, host, settings):
         owner = host.main_window()
@@ -87,9 +111,10 @@ class NavCubeOverlay(QWidget):
         self._hover = None
         self._inside = False
         self._press = None
-        self._busy = False                # animating or dragging: ignore polling
+        self._busy = False
         self._target = None
         self._camera_ok = True
+        self._camera_retry = 0.0
         self._active = False
         self._vp = None
         self._vp_checked = 0.0
@@ -97,8 +122,6 @@ class NavCubeOverlay(QWidget):
 
         self.setAttribute(Qt.WA_NoSystemBackground, True)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setMouseTracking(True)
-
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WA_X11DoNotAcceptFocus)
         self.setMouseTracking(True)
@@ -123,6 +146,8 @@ class NavCubeOverlay(QWidget):
     def set_active(self, on):
         self._active = bool(on)
         if on:
+            self._camera_ok = True
+            self._busy = False
             self._poll()
             self._sync()
             self._timer.start()
@@ -133,7 +158,8 @@ class NavCubeOverlay(QWidget):
 
     def apply_settings(self):
         side = self._s.size + 2 * PAD
-        self.setFixedSize(side, side)
+        extra = BOTTOM_EXTRA if getattr(self._s, "show_visual_styles", True) else 0
+        self.setFixedSize(side, side + extra)
         self._update_mask()
         self._sync()
         self.update()
@@ -150,7 +176,7 @@ class NavCubeOverlay(QWidget):
         vp = self._vp
         stale = vp is None or not _valid(vp) or not vp.isVisible()
         now = time.monotonic()
-        if stale or now - self._vp_checked > 1.0:      # re-resolve: tabs, new documents
+        if stale or now - self._vp_checked > 1.0:
             self._vp_checked = now
             cand = self._host.viewport_widget()
             self._vp = cand if (cand is not None and _valid(cand) and cand.isVisible()) else None
@@ -216,16 +242,25 @@ class NavCubeOverlay(QWidget):
             self.show()
             self.raise_()
         self._poll()
-        
+
     # --------------------------------------------------------------- camera
     def _poll(self):
-        if self._busy or not self._camera_ok:
+        if self._busy:
             return
+        if not self._camera_ok:
+            # Do not latch a transient failure (a document swap, a viewport
+            # not ready yet) for the whole session: retry every 2 s.
+            now = time.monotonic()
+            if now - self._camera_retry < 2.0:
+                return
+            self._camera_retry = now
+            self._camera_ok = True
         try:
             toward, up = self._host.get_camera()
             frame = nm.frame_from_view(toward, up)
         except Exception as exc:
             self._camera_ok = False
+            self._camera_retry = time.monotonic()
             print(exc)
             return
         if frame != self._frame:
@@ -242,6 +277,7 @@ class NavCubeOverlay(QWidget):
             self._host.set_camera(frame[2], frame[1])
         except Exception as exc:
             self._anim.stop()
+            self._busy = False
             print(exc)
 
     def _go_to(self, frame):
@@ -256,40 +292,42 @@ class NavCubeOverlay(QWidget):
         if angle < 1e-3:
             return
         self._busy = True
-
-        # Oculta o overlay durante a animação para evitar tiles pretos
-        self._was_visible_before_anim = self.isVisible()
-        self.hide()
-
+        # Não esconder o widget: a animação é curta e o overlay acompanha a
+        # câmera em cada passo; esconder/mostrar causava o "solavanco" visual.
         self._anim.setDuration(int(160 + 220 * angle / math.pi))
         self._anim.start()
-
-    def _on_anim(self, k):
-        self._apply_frame(nm.quat_to_frame(nm.slerp(self._q0, self._q1, float(k))))
 
     def _on_anim_done(self):
         if self._target is not None:
             self._apply_frame(self._target)
         self._busy = False
 
-        # Reexibe o overlay após a animação
-        if getattr(self, "_was_visible_before_anim", False):
-            self._was_visible_before_anim = False
-            self._sync()
+    def _on_anim(self, k):
+        self._apply_frame(nm.quat_to_frame(nm.slerp(self._q0, self._q1, float(k))))
 
     def _update_mask(self):
-        # Não usar setMask para evitar quadros pretos no OpenGL
         self.clearMask()
 
     # ------------------------------------------------------------- geometry
+    def _cube_height(self):
+        extra = BOTTOM_EXTRA if getattr(self._s, "show_visual_styles", True) else 0
+        return max(1.0, self.height() - extra)
+
     def _geom(self):
-        return self.width() / 2.0, self.height() / 2.0, self._s.size / 3.9
+        return self.width() / 2.0, self._cube_height() / 2.0, self._s.size / 3.9
 
     def _home_rect(self):
         return QRectF(23, 3, 18, 18)
 
+    def _perspective_rect(self):
+        return QRectF(self.width() - 41, 3, 18, 18)
+
+    def _style_dropdown_rect(self):
+        w, h = self.width(), self.height()
+        return QRectF(w - PAD - 22, h - BOTTOM_EXTRA + 3, 20, 18)
+
     def _arrow_polys(self):
-        w, h, p = self.width(), self.height(), PAD / 2.0
+        w, h, p = self.width(), self._cube_height(), PAD / 2.0
         cx, cy = w / 2.0, h / 2.0
         P = QPointF
         return {
@@ -300,7 +338,6 @@ class NavCubeOverlay(QWidget):
         }
 
     def _compass_ring_paths(self, cx, cy, sc):
-        """Retorna (path_anel, poly_externo, poly_interno) no plano do compasso."""
         poly_outer = QPolygonF()
         poly_inner = QPolygonF()
         for i in range(72):
@@ -322,8 +359,12 @@ class NavCubeOverlay(QWidget):
         return path_outer.subtracted(path_inner), poly_outer, poly_inner
 
     def _hit(self, pos):
-        if self._home_rect().contains(pos):
+        if getattr(self._s, "show_home_btn", True) and self._home_rect().contains(pos):
             return ("home",)
+        if getattr(self._s, "show_perspective_btn", True) and self._perspective_rect().contains(pos):
+            return ("perspective",)
+        if getattr(self._s, "show_visual_styles", True) and self._style_dropdown_rect().contains(pos):
+            return ("visual_style",)
         if self._s.show_arrows:
             for name, poly in self._arrow_polys().items():
                 if poly.boundingRect().adjusted(-4, -4, 4, 4).contains(pos):
@@ -336,13 +377,11 @@ class NavCubeOverlay(QWidget):
                 return ("cell", cell.key)
 
         if getattr(self._s, "show_compass", True):
-            # 1) Prioriza clique/hover nas letras N, S, E, W
             for letter, (wx, wy), direction, face_name in COMPASS_CARDINALS:
                 px, py = nm.project((wx, wy, COMPASS_Z), self._frame, cx, cy, sc)
                 if (QPointF(px, py) - pos).manhattanLength() < 15:
                     return ("compass_dir", direction, face_name, letter)
 
-            # 2) Verifica o anel do compasso (arraste para orbitar em Z)
             _, poly_outer, poly_inner = self._compass_ring_paths(cx, cy, sc)
             if (poly_outer.containsPoint(pos, Qt.OddEvenFill)
                     and not poly_inner.containsPoint(pos, Qt.OddEvenFill)):
@@ -355,10 +394,17 @@ class NavCubeOverlay(QWidget):
             return ""
         if hit[0] == "home":
             return tr("navcube.view.home")
+        if hit[0] == "perspective":
+            tip = tr("navcube.perspective.toggle")
+            return tip if tip != "navcube.perspective.toggle" else "Alternar Perspectiva / Paralela"
+        if hit[0] == "visual_style":
+            tip = tr("navcube.visual_style.menu")
+            return tip if tip != "navcube.visual_style.menu" else "Estilos visuais"
         if hit[0] == "arrow":
             return tr(f"navcube.arrow.{hit[1]}")
         if hit[0] == "compass_ring":
-            return tr("navcube.compass.orbit_z") if tr("navcube.compass.orbit_z") != "navcube.compass.orbit_z" else "Orbitar eixo Z"
+            tip = tr("navcube.compass.orbit_z")
+            return tip if tip != "navcube.compass.orbit_z" else "Orbitar em torno do eixo Z"
         if hit[0] == "compass_dir":
             face_name = hit[2]
             label = tr(f"navcube.face.{face_name}")
@@ -396,7 +442,6 @@ class NavCubeOverlay(QWidget):
                 d = pos - pr["last"]
                 pr["last"] = pos
                 if pr["hit"][0] == "compass_ring":
-                    # Orbit exclusivo em torno do eixo Z (yaw apenas)
                     self._apply_frame(nm.orbit(self._frame,
                                                -d.x() * DRAG_DEG_PER_PX,
                                                0.0))
@@ -448,18 +493,117 @@ class NavCubeOverlay(QWidget):
         self._hover = None
         self.update()
 
+    def _open_visual_style_menu(self):
+        menu = QMenu(self)
+        current_key = None
+        try:
+            current_key = self._host.get_visual_style()
+        except Exception:
+            pass
+
+        for key, fallback_label in VISUAL_STYLE_EXCLUSIVE:
+            tr_key = f"navcube.style.{key}"
+            label = tr(tr_key)
+            if label == tr_key:
+                label = fallback_label
+            act = menu.addAction(label)
+            act.setCheckable(True)
+            act.setChecked(current_key == key)
+            act.triggered.connect(lambda _checked=False, k=key: self._select_visual_style(k))
+
+        menu.addSeparator()
+
+        for flag_key, fallback_label in VISUAL_STYLE_FLAGS:
+            tr_key = f"navcube.style_flag.{flag_key}"
+            label = tr(tr_key)
+            if label == tr_key:
+                label = fallback_label
+            is_on = False
+            try:
+                if hasattr(self._host, "get_style_flag"):
+                    is_on = bool(self._host.get_style_flag(flag_key))
+            except Exception:
+                pass
+            act = menu.addAction(label)
+            act.setCheckable(True)
+            act.setChecked(is_on)
+            act.triggered.connect(
+                lambda _checked=False, fk=flag_key, cur=is_on: self._toggle_style_flag(fk, not cur)
+            )
+
+        rect = self._style_dropdown_rect()
+        global_pos = self.mapToGlobal(QPoint(int(rect.left()), int(rect.bottom() + 2)))
+        menu.exec(global_pos)
+        self.update()
+
+    def _select_visual_style(self, style_key):
+        try:
+            self._host.set_visual_style(style_key)
+        except Exception as exc:
+            print(exc)
+        self.update()
+
+    def _toggle_style_flag(self, flag_key, enabled):
+        try:
+            if hasattr(self._host, "set_style_flag"):
+                self._host.set_style_flag(flag_key, enabled)
+        except Exception as exc:
+            print(exc)
+        self.update()
+
     def _activate(self, hit):
         if hit[0] == "home":
             self._go_to(nm.frame_for_direction(nm.HOME_DIRECTION))
+        elif hit[0] == "perspective":
+            current = False
+            try:
+                current = bool(self._host.get_perspective())
+            except Exception:
+                pass
+            try:
+                self._host.set_perspective(not current)
+            except Exception as exc:
+                print(exc)
+            self.update()
+        elif hit[0] == "visual_style":
+            self._open_visual_style_menu()
         elif hit[0] == "arrow":
+            # Seta gira 90° em torno de um eixo relativo ao frame atual;
+            # não é vista canônica, mantém o caminho de interpolação.
             yaw, pitch = ARROW_STEPS[hit[1]]
             self._go_to(nm.orbit(self._frame, yaw, pitch))
         elif hit[0] == "compass_dir":
+            key = tuple(hit[1])
+            if key in CANONICAL_VIEWS and self._trigger_standard_view(key):
+                return
             self._go_to(nm.frame_for_direction(hit[1]))
         elif hit[0] == "compass_ring":
             return
         else:
+            # clique numa célula do cubo (face / aresta / canto)
+            key = tuple(hit[1])
+            if key in CANONICAL_VIEWS and self._trigger_standard_view(key):
+                return
             self._go_to(nm.frame_for_direction(hit[1]))
+
+    def _trigger_standard_view(self, key) -> bool:
+        """Aciona a vista padrão no host (mesmo caminho da toolbar 'Standard Views').
+
+        Para vistas canônicas isso evita o loop de câmera do plugin (que o
+        IngeTrazo sobrescreve via _apply_camera_dict, causando o TOP girado
+        e a falta de ortogonalidade exata).
+        """
+        name = CANONICAL_VIEWS.get(tuple(key))
+        if not name:
+            return False
+        fn = getattr(self._host, "standard_view", None)
+        if not callable(fn):
+            return False
+        try:
+            return bool(fn(name))
+        except Exception:
+            traceback.print_exc()
+            return False
 
     # --------------------------------------------------------------- paint
     def _opacity(self):
@@ -477,7 +621,6 @@ class NavCubeOverlay(QWidget):
         p.setOpacity(self._opacity())
         cx, cy, sc = self._geom()
 
-        # Desenha o compasso de fundo, se ativado nas configurações
         if getattr(self._s, "show_compass", True):
             self._draw_compass(p, cx, cy, sc)
 
@@ -508,9 +651,8 @@ class NavCubeOverlay(QWidget):
         p.setPen(QPen(COL_HOVER if ring_hovered else QColor(140, 170, 200, 150), 1.5, Qt.SolidLine))
         p.drawPath(path_ring)
 
-        # Desenha as letras N, S, E, W com escala proporcional ao cubo
-        c_base, u_base, v_base = nm.face_basis("bottom", self._frame, cx, cy, sc)
-        face_scale = 0.008  # fator constante; u_base/v_base já contêm a escala do cubo
+        _, u_base, v_base = nm.face_basis("bottom", self._frame, cx, cy, sc)
+        face_scale = 0.008
 
         font = QFont("Arial")
         font.setBold(True)
@@ -534,8 +676,7 @@ class NavCubeOverlay(QWidget):
             p.scale(face_scale, face_scale)
 
             p.setPen(QPen(COL_HOVER if letter_hovered else QColor(100, 120, 140), 2))
-            rect = QRectF(-100, -100, 200, 200)
-            p.drawText(rect, Qt.AlignCenter, letter)
+            p.drawText(QRectF(-100, -100, 200, 200), Qt.AlignCenter, letter)
             p.restore()
 
         p.restore()
@@ -564,26 +705,69 @@ class NavCubeOverlay(QWidget):
 
     def _draw_controls(self, p):
         hv = self._hover
-        r = self._home_rect()
-        col = COL_HOVER if hv == ("home",) else COL_ICON
-        p.setPen(QPen(col, 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        p.setBrush(Qt.NoBrush)
 
-        x, y, w, h = r.x(), r.y(), r.width(), r.height()
+        if getattr(self._s, "show_home_btn", True):
+            r = self._home_rect()
+            col = COL_HOVER if hv == ("home",) else COL_ICON
+            p.setPen(QPen(col, 1.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.setBrush(Qt.NoBrush)
 
-        p.drawPolygon(QPolygonF([
-            QPointF(x + w / 2, y),              # Topo do telhado
-            QPointF(x + w, y + h * 0.5),        # Ponta direita do telhado
-            QPointF(x + w * 0.86, y + h * 0.5), # Recuo parede direita
-            QPointF(x + w * 0.86, y + h),       # Base direita
-            QPointF(x + w * 0.60, y + h),       # Início direito da porta
-            QPointF(x + w * 0.60, y + h * 0.66),# Topo direito da porta
-            QPointF(x + w * 0.40, y + h * 0.66),# Topo esquerdo da porta
-            QPointF(x + w * 0.40, y + h),       # Fim esquerdo da porta
-            QPointF(x + w * 0.14, y + h),       # Base esquerda
-            QPointF(x + w * 0.14, y + h * 0.5), # Recuo parede esquerda
-            QPointF(x, y + h * 0.5)             # Ponta esquerda do telhado
-        ]))
+            x, y, w, h = r.x(), r.y(), r.width(), r.height()
+            p.drawPolygon(QPolygonF([
+                QPointF(x + w / 2, y),
+                QPointF(x + w, y + h * 0.5),
+                QPointF(x + w * 0.86, y + h * 0.5),
+                QPointF(x + w * 0.86, y + h),
+                QPointF(x + w * 0.60, y + h),
+                QPointF(x + w * 0.60, y + h * 0.66),
+                QPointF(x + w * 0.40, y + h * 0.66),
+                QPointF(x + w * 0.40, y + h),
+                QPointF(x + w * 0.14, y + h),
+                QPointF(x + w * 0.14, y + h * 0.5),
+                QPointF(x, y + h * 0.5),
+            ]))
+
+        if getattr(self._s, "show_perspective_btn", True):
+            pr = self._perspective_rect()
+            is_persp = False
+            try:
+                is_persp = bool(self._host.get_perspective())
+            except Exception:
+                pass
+            p_col = COL_HOVER if hv == ("perspective",) else COL_ICON
+            p.setPen(QPen(p_col, 1.3, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.setBrush(Qt.NoBrush)
+
+            px, py, pw, ph = pr.x(), pr.y(), pr.width(), pr.height()
+            if is_persp:
+                p.drawPolygon(QPolygonF([
+                    QPointF(px + pw * 0.18, py + ph * 0.22),
+                    QPointF(px + pw * 0.82, py + ph * 0.10),
+                    QPointF(px + pw * 0.82, py + ph * 0.90),
+                    QPointF(px + pw * 0.18, py + ph * 0.78),
+                ]))
+                letter = "P"
+            else:
+                p.drawRect(QRectF(px + pw * 0.15, py + ph * 0.18, pw * 0.70, ph * 0.64))
+                letter = "I"
+
+            f = p.font()
+            f.setBold(True)
+            f.setPixelSize(8)
+            p.setFont(f)
+            p.drawText(pr, Qt.AlignCenter, letter)
+
+        if getattr(self._s, "show_visual_styles", True):
+            sr = self._style_dropdown_rect()
+            s_col = COL_HOVER if hv == ("visual_style",) else COL_ICON
+            p.setPen(Qt.NoPen)
+            p.setBrush(s_col)
+            scx, scy = sr.center().x(), sr.center().y()
+            p.drawPolygon(QPolygonF([
+                QPointF(scx - 5, scy - 2.5),
+                QPointF(scx + 5, scy - 2.5),
+                QPointF(scx, scy + 3.5),
+            ]))
 
         if self._s.show_arrows:
             p.setPen(Qt.NoPen)

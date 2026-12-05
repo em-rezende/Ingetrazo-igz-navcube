@@ -62,7 +62,13 @@ def rotate_about_axis(v, axis, angle):
 
 # ---------------------------------------------------------------- frames
 def frame_from_view(toward, up=(0, 0, 1)):
-    """Build an orthonormal frame (right, up, toward) from a view direction."""
+    """Build an orthonormal frame (right, up, toward) from a view direction.
+
+    Handedness: right x up == toward.
+    Convention (matches overlay.py's label/compass transforms):
+        r = normalize(cross(up, t))
+        u = cross(t, r)
+    """
     t = normalize(toward)
     r = cross(up, t)
     if dot(r, r) < 1e-12:                      # up parallel to toward
@@ -73,10 +79,16 @@ def frame_from_view(toward, up=(0, 0, 1)):
 
 
 def up_for_direction(d):
-    """Up vector used when snapping to a standard direction."""
+    """Up hint used when snapping to a standard direction.
+
+    With r = cross(up, t) and u = cross(t, r):
+      TOP    t=+Z, up=( 0,+1,0) -> r=+X, u=+Y   (N up, E right)  ✅
+      BOTTOM t=-Z, up=( 0,-1,0) -> r=+X, u=-Y   (X still points right)
+    Anything else: world +Z.
+    """
     d = normalize(d)
     if d[2] > 0.999:
-        return (0, 1, 0)       # TOP: front edge at the bottom of the screen
+        return (0, 1, 0)       # TOP: +Y (North) at the top of the screen
     if d[2] < -0.999:
         return (0, -1, 0)      # BOTTOM: X still points right
     return (0, 0, 1)
@@ -92,8 +104,13 @@ def orbit(frame, yaw_deg, pitch_deg):
     ya = math.radians(yaw_deg)
     r, u, t = (rotate_about_axis(v, z, ya) for v in frame)
     pa = math.radians(-pitch_deg)
-    t, u = rotate_about_axis(t, r, pa), rotate_about_axis(u, r, pa)
-    return frame_from_view(t, u)
+    t = rotate_about_axis(t, r, pa)
+    u = rotate_about_axis(u, r, pa)
+    # Reuse the rotated basis directly (it stays orthonormal & right-handed).
+    # Avoid frame_from_view() here: it re-derives r from (t, up) and can flip
+    # the frame when u is close to parallel to t (e.g. near the TOP view),
+    # producing visible jitter during a drag.
+    return (normalize(r), normalize(u), normalize(t))
 
 
 # ------------------------------------------------------------ quaternions

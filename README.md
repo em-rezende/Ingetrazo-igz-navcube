@@ -4,10 +4,10 @@ An interactive, CAD-style 3D Navigation Cube overlay for **IngeTrazo**, inspired
 
 ---
 - **Author:** Ezequiel M. Rezende
-- **Date:** 2026-11-27
-- **Version:** 1.0.1
+- **Date:** 2026-12-05
+- **Version:** 1.1.0
 - **License:** [GPL-3.0-or-later](https://www.gnu.org/licenses/gpl-3.0.html)
-  (same as IngeTrazo — see [LICENSE](https://github.com/ingelibre/ingetrazo/blob/main/LICENSE))
+  (same as IngeTrazo — see [LICENSE](LICENSE))
 
 ---
 
@@ -17,12 +17,14 @@ An interactive, CAD-style 3D Navigation Cube overlay for **IngeTrazo**, inspired
 
 ## Key Features
 
-* **Interactive 3D Viewport Cube**: Click on any face, edge, or corner of the 3D cube to instantly reorient the 3D camera to standard orthographic or isometric perspectives (e.g., Top, Front, Right, Isometric views).
+* **Interactive 3D Viewport Cube**: Click on any face, edge, or corner of the 3D cube to instantly reorient the 3D camera. Canonical views (`Top`, `Bottom`, `Front`, `Back`, `Right`, `Left`) trigger IngeTrazo's native **Standard Views** commands for exact plan orthogonality and North-up (`+Y`) alignment on the `TOP` view, while edges and corners use smooth quaternion SLERP transitions.
 * **Dynamic Compass Ring & Cardinal Directions**: Integrated bottom compass ring supporting smooth $Z$-axis yaw rotation by dragging, along with clickable cardinal direction letters (`N`, `S`, `E`, `W`) scaled dynamically with the cube.
-* **Orbit Arrows & Home View Button**: Quick-access directional arrows for incremental $90^\circ$ orbits and a Home button to instantly reset to the default isometric view.
-* **Live Configuration Dialog**: Adjust opacity, size, corner position, hover opacity behavior, animated transitions, orbit arrows, and compass visibility in real time with live preview and instant rollback on cancel.
+* **Orbit Arrows & Home View Button**: Quick-access directional arrows for incremental $90^\circ$ orbits and a toggleable Home button to instantly reset to the default isometric view.
+* **Projection Toggle Button (Perspective / Parallel)**: Integrated top-right overlay button (`P` / `I`) to switch between **Perspective** and **Parallel (Orthographic)** projection modes directly from the viewport.
+* **Visual Styles Dropdown Menu**: Bottom-right dropdown arrow synchronized with IngeTrazo's **Camera > Style** menu, providing quick switching between exclusive rendering styles (*Default*, *Architectural*, *Shaded*, *Hidden line*, *Monochrome*, *Wireframe*, *X-ray*) and toggleable display flags (*Toggle X-ray*, *Edges*, *Profiles*, *Back edges*).
+* **Live Configuration Dialog**: Adjust opacity, size, corner position, hover opacity behavior, animated transitions, and the visibility of individual controls (Home button, orbit arrows, compass, perspective button, and visual styles menu) in real time with live preview and instant rollback on cancel.
 * **Seamless Menu Integration**: Adds a toolbar button and automatically embeds a dedicated submenu inside the host application's **Extensions** menu with synchronized check states.
-* **Multi-Language Support (i18n)**: Automatic language detection and dynamic switching for English (`en-US`), Portuguese (`pt-BR`), German (`de`), Spanish (`es`), French (`fr`), Italian (`it`), and Simplified Chinese (`zh`).
+* **Multi-Language Support (i18n)**: Automatic language detection and dynamic switching for English (`en-US`), Portuguese (`pt-BR`), German (`de`), Spanish (`es`), French (`fr`), Italian (`it`), and Simplified Chinese (`zh`). The Visual Styles and Projection commands follow IngeTrazo's own translations in every language it ships; when the plugin has no file for a language, its labels fall back to English but the commands keep working.
 
 ---
 
@@ -30,7 +32,7 @@ An interactive, CAD-style 3D Navigation Cube overlay for **IngeTrazo**, inspired
 
 ```text
 igz_navcube/
-│ __init__.py
+├─── __init__.py
 │
 ├─── core
 │  ├─── core.py
@@ -51,6 +53,7 @@ igz_navcube/
 └─── icons
    ├─── navcube.svg
    └─── navcube_settings.svg
+
 ```
 
 ---
@@ -58,11 +61,11 @@ igz_navcube/
 ## Module Overview
 
 | File / Folder | Description |
-| :--- | :--- |
+| --- | --- |
 | `__init__.py` | Plugin entry point for IngeTrazo. Dynamically loads the core modules safely without namespace collision. |
-| `core/core.py` | Core host adapter (`IngeTrazoHost`), settings persistence via `QSettings`, and multi-language loading logic. |
+| `core/core.py` | Core host adapter (`IngeTrazoHost`), native **Standard Views** bridge, projection & visual style synchronization, settings persistence via `QSettings`, and multi-language loading logic. |
 | `core/igz_navcube.py` | Plugin life-cycle management (`setup`, `teardown`), toolbar creation, and **Extensions** menu integration. |
-| `core/overlay.py` | High-performance frameless PySide6 translucent widget (`NavCubeOverlay`) handling custom 3D rendering, compass drawing, mouse interactions, dragging, and camera interpolation. |
+| `core/overlay.py` | High-performance frameless PySide6 translucent widget (`NavCubeOverlay`) handling custom 3D rendering, compass drawing, Home/Perspective/Visual Styles controls, mouse interactions, dragging, and camera interpolation. |
 | `core/dialogs.py` | `SettingsDialog` offering interactive sliders, dropdowns, and checkboxes for real-time live preview. |
 | `core/navcube_math.py` | Pure-Python vector, quaternion, projection, and matrix transformation library without PySide dependencies. |
 | `i18n/*.json` | Internationalization dictionary files mapping translation keys for all UI components. |
@@ -72,29 +75,49 @@ igz_navcube/
 
 ## Installation & Setup
 
-1. Copy or clone the `igz_navcube` directory into your IngeTrazo plugins directory:
-   ```path
-   %APPDATA%\IngeTrazo\plugins\igz_navcube
-   ```
-2. Launch **IngeTrazo**. The plugin auto-detects the active 3D viewport and attaches the NavCube overlay to the selected corner.
-3. Access controls via the **NavCube** toolbar button or under **Extensions > NavCube** in the main menu bar.
+1. Install the released ZIP from **Extensions > Manage extensions…**, or copy/clone the `igz_navcube` directory into your IngeTrazo plugins directory:
+
+```text
+Windows: %APPDATA%\ingetrazo\plugins\igz_navcube
+Linux:   ~/.local/share/ingetrazo/plugins/igz_navcube
+```
+
+2. Launch **IngeTrazo**. The plugin finds the active 3D viewport and attaches the NavCube overlay to the selected corner.
+3. Click the **NavCube** toolbar button (or **Extensions > NavCube**) to show it; the choice is remembered. Open **NavCube Settings** there to change the opacity, size, position and visible controls.
 
 ---
 
 ## Configuration Options
 
 | Setting | Range / Options | Default | Description |
-| :--- | :--- | :--- | :--- |
+| --- | --- | --- | --- |
 | **Opacity** | $10\% - 100\%$ | $60\%$ | Idle transparency level of the cube overlay. |
 | **Size** | $80\text{ px} - 300\text{ px}$ | $120\text{ px}$ | Dimension of the navigation cube bounding area. |
 | **Position** | Top right, Top left, Bottom right, Bottom left | Top right | Viewport corner anchor. |
 | **Full opacity on hover** | Enabled / Disabled | Enabled | Temporarily boosts overlay opacity to $100\%$ when hovered. |
-| **Animate view transitions**| Enabled / Disabled | Enabled | Smoothly interpolates camera rotation using SLERP quaternions. |
+| **Animate view transitions** | Enabled / Disabled | Enabled | Smoothly interpolates camera rotation using SLERP quaternions. |
+| **Show home view** | Enabled / Disabled | Enabled | Toggles the top-left Home isometric view button. |
 | **Show orbit arrows** | Enabled / Disabled | Enabled | Toggles the 4 incremental orbit arrows around the cube. |
 | **Show compass (N/S/E/W)** | Enabled / Disabled | Enabled | Toggles the bottom compass ring and cardinal directions. |
+| **Show perspective button** | Enabled / Disabled | Enabled | Toggles the top-right Perspective / Parallel projection button. |
+| **Show visual styles arrow** | Enabled / Disabled | Enabled | Toggles the bottom-right dropdown arrow for visual styles and edge flags. |
 
 ---
 
+## Changelog
+
+### v1.1.0 (2026-12-05)
+
+* **Standard Views Alignment**: Canonical face views and cardinal compass clicks now invoke IngeTrazo's native `Standard Views` commands, ensuring strict XY orthogonality and North-up (`+Y`) orientation on the `TOP` view. The cube also follows the camera's effective up vector, so `BOTTOM` and rolled views stay aligned.
+* **Perspective / Parallel Toggle**: Added a quick-toggle overlay button (`P` / `I`) to switch between perspective and parallel projections.
+* **Visual Styles Menu**: Added a bottom dropdown menu synchronized with **Camera > Style** for rendering modes and edge visibility flags (*Toggle X-ray*, *Edges*, *Profiles*, *Back edges*).
+* **Expanded Customization & i18n**: Added visibility toggles for the Home, Perspective, and Visual Styles controls in `SettingsDialog`, with full translations — including the visual-style menu labels — across all 7 supported languages. Visual Styles and Projection commands work in every language IngeTrazo ships, even when the plugin's labels fall back to English.
+
+### v1.0.1 (2026-11-27)
+
+* Public release with 3D navigation cube, compass ring, orbit arrows, live settings dialog, and 7-language i18n support.
+
+---
 
 ## License
 

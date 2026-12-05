@@ -3,7 +3,7 @@
   "navcube.action.toggle": "NavCube",
   "navcube.action.toggle.tip": "Navigationswürfel ein- oder ausblenden",
   "navcube.action.settings": "NavCube-Einstellungen",
-  "navcube.action.settings.tip": "Deckkraft und Größe des NavCube anpassen",
+  "navcube.action.settings.tip": "Aussehen und Bedienelemente des NavCube anpassen",
 
   "navcube.settings.title": "NavCube-Einstellungen",
   "navcube.settings.opacity": "Deckkraft",
@@ -11,8 +11,11 @@
   "navcube.settings.corner": "Position",
   "navcube.settings.hover_opaque": "Volle Deckkraft beim Überfahren",
   "navcube.settings.animate": "Ansichtsübergänge animieren",
+  "navcube.settings.show_home_btn": "Startansicht anzeigen",
   "navcube.settings.show_arrows": "Orbit-Pfeile anzeigen",
   "navcube.settings.show_compass": "Kompass anzeigen (N/S/E/W)",
+  "navcube.settings.show_perspective_btn": "Perspektivschaltfläche anzeigen",
+  "navcube.settings.show_visual_styles": "Pfeil für Darstellungsstile anzeigen",
 
   "navcube.corner.top_right": "Oben rechts",
   "navcube.corner.top_left": "Oben links",
@@ -27,11 +30,26 @@
   "navcube.face.left": "LINKS",
 
   "navcube.view.home": "Startansicht",
+  "navcube.perspective.toggle": "Perspektive / Parallelprojektion umschalten",
+  "navcube.visual_style.menu": "Darstellungsstile",
   "navcube.arrow.up": "Nach oben drehen",
   "navcube.arrow.down": "Nach unten drehen",
   "navcube.arrow.left": "Nach links drehen",
   "navcube.arrow.right": "Nach rechts drehen",
   "navcube.compass.orbit_z": "Um Z-Achse drehen",
+
+  "navcube.style.default": "Standard",
+  "navcube.style.architectural": "Architektonisch",
+  "navcube.style.shaded": "Schattiert",
+  "navcube.style.hidden_line": "Verdeckte Linien",
+  "navcube.style.monochrome": "Monochrom",
+  "navcube.style.wireframe": "Drahtgitter",
+  "navcube.style.xray": "Röntgen",
+
+  "navcube.style_flag.toggle_xray": "Röntgen umschalten",
+  "navcube.style_flag.edges": "Kanten",
+  "navcube.style_flag.profiles": "Profile",
+  "navcube.style_flag.back_edges": "Rückwärtige Kanten",
 
   "navcube.error.camera_unavailable": "NavCube: Kamerazugriff ist im Host-Adapter nicht implementiert (siehe core.py, IngeTrazoHost)."
 }

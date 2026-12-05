@@ -1,7 +1,7 @@
 """
 igz_navcube - AutoCAD/Revit-style navigation cube overlay for IngeTrazo.
 
-Version: 1.0.1
+Version: 1.1.0
 Author: Ezequiel Mendonça Rezende (ARK-Z Arquitetura Ltda)
 License: GPL-3.0-or-later
 """
@@ -9,7 +9,7 @@ import importlib.util
 import os
 import sys
 
-__version__ = "1.0.1"
+__version__ = "1.1.0"
 
 _PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 _CORE_DIR = os.path.join(_PLUGIN_DIR, "core")

@@ -3,7 +3,7 @@
   "navcube.action.toggle": "NavCube",
   "navcube.action.toggle.tip": "Afficher ou masquer le cube de navigation",
   "navcube.action.settings": "Paramètres NavCube",
-  "navcube.action.settings.tip": "Ajuster l'opacité et la taille du NavCube",
+  "navcube.action.settings.tip": "Ajuster l'apparence et les contrôles du NavCube",
 
   "navcube.settings.title": "Paramètres NavCube",
   "navcube.settings.opacity": "Opacité",
@@ -11,8 +11,11 @@
   "navcube.settings.corner": "Position",
   "navcube.settings.hover_opaque": "Opacité maximale au survol",
   "navcube.settings.animate": "Animer les transitions de vue",
+  "navcube.settings.show_home_btn": "Afficher la vue d'accueil",
   "navcube.settings.show_arrows": "Afficher les flèches d'orbite",
   "navcube.settings.show_compass": "Afficher la boussole (N/S/E/W)",
+  "navcube.settings.show_perspective_btn": "Afficher le bouton de perspective",
+  "navcube.settings.show_visual_styles": "Afficher la flèche des styles visuels",
 
   "navcube.corner.top_right": "En haut à droite",
   "navcube.corner.top_left": "En haut à gauche",
@@ -27,11 +30,26 @@
   "navcube.face.left": "GAUCHE",
 
   "navcube.view.home": "Vue d'accueil",
+  "navcube.perspective.toggle": "Basculer Perspective / Parallèle",
+  "navcube.visual_style.menu": "Styles visuels",
   "navcube.arrow.up": "Orbiter vers le haut",
   "navcube.arrow.down": "Orbiter vers le bas",
   "navcube.arrow.left": "Orbiter à gauche",
   "navcube.arrow.right": "Orbiter à droite",
   "navcube.compass.orbit_z": "Orbiter autour de l'axe Z",
+
+  "navcube.style.default": "Par défaut",
+  "navcube.style.architectural": "Architectural",
+  "navcube.style.shaded": "Ombré",
+  "navcube.style.hidden_line": "Lignes cachées",
+  "navcube.style.monochrome": "Monochrome",
+  "navcube.style.wireframe": "Fil de fer",
+  "navcube.style.xray": "Rayons X",
+
+  "navcube.style_flag.toggle_xray": "Basculer les rayons X",
+  "navcube.style_flag.edges": "Arêtes",
+  "navcube.style_flag.profiles": "Profils",
+  "navcube.style_flag.back_edges": "Arêtes arrière",
 
   "navcube.error.camera_unavailable": "NavCube : l'accès à la caméra n'est pas implémenté dans l'adaptateur hôte (voir core.py, IngeTrazoHost)."
 }
