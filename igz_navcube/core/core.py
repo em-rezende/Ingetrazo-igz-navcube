@@ -122,6 +122,7 @@ class NavCubeSettings:
     corner: str = "top_right"
     hover_opaque: bool = True    # become 100% opaque while the mouse is over it
     animate: bool = True
+    orbit_selection: bool = False  # orbit around the selection centre, not the target
     show_home_btn: bool = True
     show_arrows: bool = True
     show_compass: bool = True
@@ -183,20 +184,35 @@ class Host:
         """Return (toward, up)."""
         raise NotImplementedError
 
-    def set_camera(self, toward, up):
-        """Orient the camera keeping the current target and distance."""
+    def set_camera(self, toward, up, pivot=None):
+        """Orient the camera keeping the current distance.
+
+        ``pivot`` is an optional orbit centre (world-space Z-up). When it is
+        ``None`` the camera keeps its current target.
+        """
         raise NotImplementedError
+
+    def selection_pivot(self):
+        """World-space Z-up centre of the current selection, or ``None``.
+
+        ``None`` when the host has no selection API or nothing selected has a
+        place in space; the caller then keeps the current camera target.
+        """
+        return None
 
     def add_toolbar(self, toolbar):
         raise NotImplementedError
 
-    def standard_view(self, name: str) -> bool:
+    def standard_view(self, name: str, pivot=None) -> bool:
         """Put the view on a standard orientation (same presets as ``Standard Views``).
 
         Uses the public ``OrbitCamera.set_view(name)`` first and refreshes the
         viewport, so the plugin never depends on the window's private
         ``_on_standard_view``; that call is kept only as a fallback for older
         hosts that have no ``set_view``.
+
+        ``pivot`` is an optional orbit centre (world-space Z-up): the view
+        orientation comes from the preset and the target moves to the pivot.
 
         name ∈ {'top','bottom','front','back','right','left','iso'}.
         Returns True when applied; otherwise the caller keeps the old
@@ -205,28 +221,42 @@ class Host:
         vp = self.viewport_widget()
         cam = getattr(vp, "camera", None) if vp is not None else None
         set_view = getattr(cam, "set_view", None)
+        applied = False
         if callable(set_view):
             try:
                 set_view(name)
-                invalidate = getattr(self, "_invalidate_viewport_caches", None)
-                if callable(invalidate):
-                    invalidate(vp)
-                elif vp is not None:
-                    vp.update()
-                return True
+                applied = True
             except Exception:
                 traceback.print_exc()
 
-        win = self.main_window()
-        fn = getattr(win, "_on_standard_view", None) if win is not None else None
-        if not callable(fn):
-            return False
-        try:
-            fn(name)
-            return True
-        except Exception:
-            traceback.print_exc()
-            return False
+        if not applied:
+            win = self.main_window()
+            fn = getattr(win, "_on_standard_view", None) if win is not None else None
+            if not callable(fn):
+                return False
+            try:
+                fn(name)
+                applied = True
+            except Exception:
+                traceback.print_exc()
+                return False
+
+        # Moving only the target leaves the exact preset angles untouched
+        # (``place`` would clamp Top/Bottom to 89°). The eye follows the
+        # target, so the selection is centred while the view stays exact.
+        if pivot is not None:
+            self._retarget_camera(pivot)
+
+        invalidate = getattr(self, "_invalidate_viewport_caches", None)
+        if callable(invalidate):
+            invalidate(vp)
+        elif vp is not None:
+            vp.update()
+        return True
+
+    def _retarget_camera(self, pivot):
+        """Move the camera target to a Z-up world point, keeping the pose."""
+        return None
 
     def get_perspective(self):
         """Return True if perspective projection is active, False otherwise."""
@@ -449,6 +479,52 @@ class IngeTrazoHost(Host):
             return vp, None
         return vp, cam
 
+    def selection_pivot(self):
+        """Centre of the bounding box of ``vp.scene.selection`` (Z-up)."""
+        vp = self.viewport_widget()
+        scene = getattr(vp, "scene", None) if vp is not None else None
+        bounds = getattr(scene, "selection_bounds", None)
+        if not callable(bounds):
+            return None
+        try:
+            lo, hi = bounds()
+        except Exception:
+            return None
+        if lo is None or hi is None:
+            return None
+        try:
+            centre = ((lo.x() + hi.x()) * 0.5,
+                      (lo.y() + hi.y()) * 0.5,
+                      (lo.z() + hi.z()) * 0.5)
+        except (AttributeError, TypeError, ValueError):
+            return None
+        return self._zup(centre)
+
+    def _retarget_camera(self, pivot):
+        """Move the camera target to a Z-up world point, keeping the pose.
+
+        Assigning ``target`` alone keeps ``yaw``/``pitch`` untouched, so the
+        exact Top/Bottom presets stay at ±90° (``place`` would clamp them) and
+        the eye follows the target at the same orbit distance.
+        """
+        _vp, cam = self._find_orbit_camera()
+        if cam is None:
+            return
+        try:
+            p = tuple(float(c) for c in pivot)
+            if len(p) != 3:
+                return
+            eye_attr = cam.eye
+            eye = eye_attr() if callable(eye_attr) else eye_attr
+            e = self._zup(_to_tuple(eye))
+            radius = sum((e[i] - p[i]) ** 2 for i in range(3)) ** 0.5
+            if radius > 0.0:
+                setattr(cam, "distance", radius)
+            target = _like(cam.target, self._native(p))
+            setattr(cam, "target", target)
+        except Exception:
+            traceback.print_exc()
+
     def _owners(self):
         vp = self.viewport_widget()
         owners = [self.app, getattr(self.app, "viewport", None), vp, self.main_window()]
@@ -517,7 +593,7 @@ class IngeTrazoHost(Host):
         u = self._zup(_to_tuple(up))
         return (e[0] - t[0], e[1] - t[1], e[2] - t[2]), u
 
-    def set_camera(self, toward, up):
+    def set_camera(self, toward, up, pivot=None):
         vp, cam = self._find_orbit_camera()
         if cam is None:
             self._diagnose()
@@ -527,6 +603,15 @@ class IngeTrazoHost(Host):
         eye = eye_attr() if callable(eye_attr) else eye_attr
         e = self._zup(_to_tuple(eye))
         t = self._zup(_to_tuple(cam.target))
+        # Keep the current scale, then move the orbit centre to the pivot
+        # when one is given (the selection, see ``selection_pivot``).
+        if pivot is not None:
+            try:
+                p = tuple(float(c) for c in pivot)
+            except (TypeError, ValueError):
+                p = ()
+            if len(p) == 3:
+                t = p
         dist = sum((a - b) ** 2 for a, b in zip(e, t)) ** 0.5 or 1.0
         n = sum(c * c for c in toward) ** 0.5 or 1.0
         new_eye = tuple(t[i] + dist * toward[i] / n for i in range(3))
