@@ -73,6 +73,9 @@ class SettingsDialog(QDialog):
         self._animate = QCheckBox(tr("navcube.settings.animate"))
         self._animate.setChecked(settings.animate)
 
+        self._orbit_sel = QCheckBox(tr("navcube.settings.orbit_selection"))
+        self._orbit_sel.setChecked(getattr(settings, "orbit_selection", False))
+
         self._home_btn = QCheckBox(
             tr("navcube.settings.show_home_btn")
             if tr("navcube.settings.show_home_btn") != "navcube.settings.show_home_btn"
@@ -100,8 +103,8 @@ class SettingsDialog(QDialog):
         )
         self._styles_btn.setChecked(getattr(settings, "show_visual_styles", True))
 
-        for cb in (self._hover, self._animate, self._home_btn, self._arrows,
-                   self._compass, self._persp_btn, self._styles_btn):
+        for cb in (self._hover, self._animate, self._orbit_sel, self._home_btn,
+                   self._arrows, self._compass, self._persp_btn, self._styles_btn):
             form.addRow(cb)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel
@@ -115,8 +118,8 @@ class SettingsDialog(QDialog):
         self._size.valueChanged.connect(self._apply)
         self._corner.currentIndexChanged.connect(self._apply)
 
-        for cb in (self._hover, self._animate, self._home_btn, self._arrows,
-                   self._compass, self._persp_btn, self._styles_btn):
+        for cb in (self._hover, self._animate, self._orbit_sel, self._home_btn,
+                   self._arrows, self._compass, self._persp_btn, self._styles_btn):
             cb.toggled.connect(self._apply)
 
     def _apply(self, *_):
@@ -126,6 +129,7 @@ class SettingsDialog(QDialog):
         s.corner = self._corner.currentData()
         s.hover_opaque = self._hover.isChecked()
         s.animate = self._animate.isChecked()
+        s.orbit_selection = self._orbit_sel.isChecked()
         s.show_home_btn = self._home_btn.isChecked()
         s.show_arrows = self._arrows.isChecked()
         s.show_compass = self._compass.isChecked()
@@ -141,6 +145,7 @@ class SettingsDialog(QDialog):
         self._corner.setCurrentIndex(CORNERS.index(d.corner))
         self._hover.setChecked(d.hover_opaque)
         self._animate.setChecked(d.animate)
+        self._orbit_sel.setChecked(d.orbit_selection)
         self._home_btn.setChecked(d.show_home_btn)
         self._arrows.setChecked(d.show_arrows)
         self._compass.setChecked(d.show_compass)

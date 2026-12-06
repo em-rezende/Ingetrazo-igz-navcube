@@ -22,7 +22,8 @@ An interactive, CAD-style 3D Navigation Cube overlay for **IngeTrazo**, inspired
 * **Orbit Arrows & Home View Button**: Quick-access directional arrows for incremental $90^\circ$ orbits and a toggleable Home button to instantly reset to the default isometric view.
 * **Projection Toggle Button (Perspective / Parallel)**: Integrated top-right overlay button (`P` / `I`) to switch between **Perspective** and **Parallel (Orthographic)** projection modes directly from the viewport.
 * **Visual Styles Dropdown Menu**: Bottom-right dropdown arrow synchronized with IngeTrazo's **Camera > Style** menu, providing quick switching between exclusive rendering styles (*Default*, *Architectural*, *Shaded*, *Hidden line*, *Monochrome*, *Wireframe*, *X-ray*) and toggleable display flags (*Toggle X-ray*, *Edges*, *Profiles*, *Back edges*).
-* **Live Configuration Dialog**: Adjust opacity, size, corner position, hover opacity behavior, animated transitions, and the visibility of individual controls (Home button, orbit arrows, compass, perspective button, and visual styles menu) in real time with live preview and instant rollback on cancel.
+* **Live Configuration Dialog**: Adjust opacity, size, corner position, hover opacity behavior, animated transitions, the orbit centre (camera target or current selection), and the visibility of individual controls (Home button, orbit arrows, compass, perspective button, and visual styles menu) in real time with live preview and instant rollback on cancel.
+* **Orbit Around Selection**: Optional persisted setting that makes cube rotations orbit around the centre of the current selection, with the camera target (or the selection bounding-box centre) kept stable; when nothing is selected it falls back to the current camera target.
 * **Seamless Menu Integration**: Adds a toolbar button and automatically embeds a dedicated submenu inside the host application's **Extensions** menu with synchronized check states.
 * **Multi-Language Support (i18n)**: Automatic language detection and dynamic switching for English (`en-US`), Portuguese (`pt-BR`), German (`de`), Spanish (`es`), French (`fr`), Italian (`it`), and Simplified Chinese (`zh`). The Visual Styles and Projection commands follow IngeTrazo's own translations in every language it ships; when the plugin has no file for a language, its labels fall back to English but the commands keep working.
 
@@ -96,6 +97,7 @@ Linux:   ~/.local/share/ingetrazo/plugins/igz_navcube
 | **Position** | Top right, Top left, Bottom right, Bottom left | Top right | Viewport corner anchor. |
 | **Full opacity on hover** | Enabled / Disabled | Enabled | Temporarily boosts overlay opacity to $100\%$ when hovered. |
 | **Animate view transitions** | Enabled / Disabled | Enabled | Smoothly interpolates camera rotation using SLERP quaternions. |
+| **Orbit around selection** | Enabled / Disabled | Disabled | Uses the selection's bounding-box centre as the orbit pivot; falls back to the camera target when nothing is selected. |
 | **Show home view** | Enabled / Disabled | Enabled | Toggles the top-left Home isometric view button. |
 | **Show orbit arrows** | Enabled / Disabled | Enabled | Toggles the 4 incremental orbit arrows around the cube. |
 | **Show compass (N/S/E/W)** | Enabled / Disabled | Enabled | Toggles the bottom compass ring and cardinal directions. |

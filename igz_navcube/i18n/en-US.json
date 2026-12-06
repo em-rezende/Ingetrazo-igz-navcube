@@ -11,6 +11,7 @@
   "navcube.settings.corner": "Position",
   "navcube.settings.hover_opaque": "Full opacity on hover",
   "navcube.settings.animate": "Animate view transitions",
+  "navcube.settings.orbit_selection": "Orbit around selection",
   "navcube.settings.show_home_btn": "Show home view",
   "navcube.settings.show_arrows": "Show orbit arrows",
   "navcube.settings.show_compass": "Show compass (N/S/E/W)",

@@ -113,6 +113,7 @@ class NavCubeOverlay(QWidget):
         self._press = None
         self._busy = False
         self._target = None
+        self._gesture_pivot = None
         self._camera_ok = True
         self._camera_retry = 0.0
         self._active = False
@@ -271,10 +272,25 @@ class NavCubeOverlay(QWidget):
         self._update_mask()
         self.update()
 
-    def _apply_frame(self, frame):
+    def _selection_pivot(self):
+        """Orbit centre of the selection when the option is on, else None."""
+        if not getattr(self._s, "orbit_selection", False):
+            return None
+        fn = getattr(self._host, "selection_pivot", None)
+        if not callable(fn):
+            return None
+        try:
+            return fn()
+        except Exception:
+            return None
+
+    def _apply_frame(self, frame, pivot=None):
         self._set_frame(frame)
         try:
-            self._host.set_camera(frame[2], frame[1])
+            if pivot is None:
+                self._host.set_camera(frame[2], frame[1])
+            else:
+                self._host.set_camera(frame[2], frame[1], pivot)
         except Exception as exc:
             self._anim.stop()
             self._busy = False
@@ -282,14 +298,22 @@ class NavCubeOverlay(QWidget):
 
     def _go_to(self, frame):
         self._anim.stop()
+        self._busy = False
         self._target = frame
+        # Worked out once per gesture: the pivot must not drift while the
+        # camera turns, even if the selection changes meanwhile.
+        pivot = self._selection_pivot()
+        self._gesture_pivot = pivot
         if not self._s.animate:
-            self._apply_frame(frame)
+            self._apply_frame(frame, pivot)
+            self._gesture_pivot = None
             return
         self._q0 = nm.frame_to_quat(self._frame)
         self._q1 = nm.frame_to_quat(frame)
         angle = nm.quat_angle(self._q0, self._q1)
         if angle < 1e-3:
+            self._apply_frame(frame, pivot)
+            self._gesture_pivot = None
             return
         self._busy = True
         # Não esconder o widget: a animação é curta e o overlay acompanha a
@@ -299,11 +323,13 @@ class NavCubeOverlay(QWidget):
 
     def _on_anim_done(self):
         if self._target is not None:
-            self._apply_frame(self._target)
+            self._apply_frame(self._target, self._gesture_pivot)
+        self._gesture_pivot = None
         self._busy = False
 
     def _on_anim(self, k):
-        self._apply_frame(nm.quat_to_frame(nm.slerp(self._q0, self._q1, float(k))))
+        self._apply_frame(nm.quat_to_frame(nm.slerp(self._q0, self._q1, float(k))),
+                          self._gesture_pivot)
 
     def _update_mask(self):
         self.clearMask()
@@ -438,17 +464,22 @@ class NavCubeOverlay(QWidget):
                 pr["dragging"] = True
                 self._anim.stop()
                 self._busy = True
+                # The pivot is fixed for the whole drag, as in the host's
+                # own orbit gesture.
+                self._gesture_pivot = self._selection_pivot()
             if pr["dragging"]:
                 d = pos - pr["last"]
                 pr["last"] = pos
                 if pr["hit"][0] == "compass_ring":
                     self._apply_frame(nm.orbit(self._frame,
                                                -d.x() * DRAG_DEG_PER_PX,
-                                               0.0))
+                                               0.0),
+                                      self._gesture_pivot)
                 else:
                     self._apply_frame(nm.orbit(self._frame,
                                                -d.x() * DRAG_DEG_PER_PX,
-                                               d.y() * DRAG_DEG_PER_PX))
+                                               d.y() * DRAG_DEG_PER_PX),
+                                      self._gesture_pivot)
             e.accept()
             return
         hit = self._hit(pos)
@@ -468,7 +499,10 @@ class NavCubeOverlay(QWidget):
             return
         if pr["dragging"]:
             self._busy = False
+            self._gesture_pivot = None
         else:
+            # A click may start an animation that still needs the pivot;
+            # ``_go_to``/``_on_anim_done`` clear it when they are done.
             self._activate(pr["hit"])
         e.accept()
 
@@ -599,8 +633,11 @@ class NavCubeOverlay(QWidget):
         fn = getattr(self._host, "standard_view", None)
         if not callable(fn):
             return False
+        pivot = self._selection_pivot()
         try:
-            return bool(fn(name))
+            if pivot is None:
+                return bool(fn(name))
+            return bool(fn(name, pivot))
         except Exception:
             traceback.print_exc()
             return False

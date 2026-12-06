@@ -11,6 +11,7 @@
   "navcube.settings.corner": "位置",
   "navcube.settings.hover_opaque": "悬停时完全不透明",
   "navcube.settings.animate": "视图切换动画",
+  "navcube.settings.orbit_selection": "围绕选择旋转",
   "navcube.settings.show_home_btn": "显示主视图按钮",
   "navcube.settings.show_arrows": "显示旋转箭头",
   "navcube.settings.show_compass": "显示指南针 (N/S/E/W)",
