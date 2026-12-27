@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """
 igz_navcube - AutoCAD/Revit-style navigation cube overlay for IngeTrazo.
 

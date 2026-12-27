@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build the distributable ZIP for the igz_navcube IngeTrazo extension.
 
 The community catalog expects a ZIP holding ONE folder with an

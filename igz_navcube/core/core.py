@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """
 igz_navcube.core.core - Translations (KEYS), persisted settings, and host adapter.
 

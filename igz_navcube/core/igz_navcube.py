@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """
 igz_navcube.core.igz_navcube - Plugin lifecycle, toolbar, and menu commands.
 

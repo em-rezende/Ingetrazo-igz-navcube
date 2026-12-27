@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Viewport overlay widget that draws and drives the navigation cube."""
 import math
 import time

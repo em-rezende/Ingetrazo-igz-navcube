@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Core modules for igz_navcube."""
 from .core import (
     CORNERS,

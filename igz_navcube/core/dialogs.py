@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """NavCube settings dialog (live preview, Cancel restores the previous values)."""
 import importlib.util
 import os

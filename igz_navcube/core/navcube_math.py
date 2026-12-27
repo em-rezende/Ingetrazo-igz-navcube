@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pure-Python math for the NavCube (no Qt dependency).
 
 Conventions
