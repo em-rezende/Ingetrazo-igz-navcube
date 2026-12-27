@@ -5,8 +5,8 @@ Um cubo de navegação 3D interativo no estilo CAD para o **IngeTrazo**, inspira
 ---
 
 - **Autor:** Ezequiel M. Rezende
-- **Data:** 2026-12-05
-- **Versão:** 1.1.0
+- **Data:** 2026-12-26
+- **Versão:** 1.1.1
 - **Licença:** [GPL-3.0-or-later](https://www.gnu.org/licenses/gpl-3.0.html)
   (mesma do IngeTrazo — ver [LICENSE](LICENSE))
 
@@ -97,6 +97,13 @@ Linux:   ~/.local/share/ingetrazo/plugins/igz_navcube
 | **Mostrar seta de estilos visuais** | Habilitado / Desabilitado | Habilitado | Alterna a exibição da seta inferior direita para estilos visuais e opções de arestas. |
 
 ## Histórico de Alterações
+
+### v1.1.1 (2026-12-26)
+
+* **Ícones com o Tema do IngeTrazo**: cada ação passa a usar um único SVG cujas linhas seguem **Icon line colour** / tema Claro-Escuro (`views.theme.icon_ink()`) e cujas áreas preenchidas seguem **Accent colour** (`views.theme.accent_color()`), trocadas em tempo de pintura — sem duplicatas `_light`.
+* **HiDPI e cache**: `load_icon()` é servido por `_SvgThemeEngine`, que pinta vetorialmente, devolve pixmaps já na razão de pixels da tela (device pixel ratio) e guarda o `QSvgRenderer` em cache por (arquivo, ink, accent).
+* **Tamanho oficial dos ícones**: a barra de ferramentas passa a ser somente ícones e segue `views.icons.toolbar_icon_px()` — **Small 20 px** (padrão), **Normal 24 px**, **Large 32 px**, **Extra large 40 px** — via `toolbar_icon_size()` / `apply_icon_size()`, acompanhando **Preferences ▸ General ▸ Toolbar icons** e repintando quando o tema muda.
+* **Manutenção**: `# SPDX-License-Identifier: GPL-3.0-or-later` em todos os arquivos Python; constante `_ICON_DIR`, que ficou sem uso, removida.
 
 ### v1.1.0 (2026-12-05)
 

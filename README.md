@@ -4,8 +4,8 @@ An interactive, CAD-style 3D Navigation Cube overlay for **IngeTrazo**, inspired
 
 ---
 - **Author:** Ezequiel M. Rezende
-- **Date:** 2026-12-05
-- **Version:** 1.1.0
+- **Date:** 2026-12-26
+- **Version:** 1.1.1
 - **License:** [GPL-3.0-or-later](https://www.gnu.org/licenses/gpl-3.0.html)
   (same as IngeTrazo — see [LICENSE](LICENSE))
 
@@ -106,6 +106,13 @@ Linux:   ~/.local/share/ingetrazo/plugins/igz_navcube
 ---
 
 ## Changelog
+
+### v1.1.1 (2026-12-26)
+
+* **Theme-Aware Icons**: each action now uses a single SVG whose lines follow IngeTrazo's **Icon line colour** / Light-Dark theme (`views.theme.icon_ink()`) and whose filled shapes follow **Accent colour** (`views.theme.accent_color()`), tinted at paint time — no `_light` duplicates.
+* **HiDPI & Caching**: `load_icon()` is backed by `_SvgThemeEngine`, which paints vectorially, returns pixmaps already scaled by the screen's device pixel ratio and caches the `QSvgRenderer` per (file, ink, accent).
+* **Toolbar Icon Size**: the toolbar is icon-only and follows `views.icons.toolbar_icon_px()` — **Small 20 px** (default), **Normal 24 px**, **Large 32 px**, **Extra large 40 px** — through `toolbar_icon_size()` / `apply_icon_size()`, tracking **Preferences ▸ General ▸ Toolbar icons** and repainting when the theme changes.
+* **Housekeeping**: `# SPDX-License-Identifier: GPL-3.0-or-later` added to every Python file; the unused `_ICON_DIR` constant was removed.
 
 ### v1.1.0 (2026-12-05)
 

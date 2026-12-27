@@ -25,7 +25,7 @@ SKIP_SUFFIXES = {".pyc", ".pyo"}
 
 
 def version():
-    """The version announced in README.md (``- **Version:** 1.1.0``)."""
+    """The version announced in README.md (``- **Version:** x.y.z``)."""
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     match = re.search(r"\*\*Version:\*\*\s*([0-9][0-9A-Za-z.+_-]*)", text)
     if not match:

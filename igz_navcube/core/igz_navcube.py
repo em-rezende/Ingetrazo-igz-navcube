@@ -2,7 +2,7 @@
 """
 igz_navcube.core.igz_navcube - Plugin lifecycle, toolbar, and menu commands.
 
-Version: 1.1.0
+Version: 1.1.1
 Author: Ezequiel Mendonça Rezende (ARK-Z Arquitetura Ltda)
 License: GPL-3.0-or-later
 """

@@ -2,7 +2,7 @@
 """
 igz_navcube.core.core - Translations (KEYS), persisted settings, and host adapter.
 
-Version: 1.1.0
+Version: 1.1.1
 Author: Ezequiel Mendonça Rezende (ARK-Z Arquitetura Ltda)
 License: GPL-3.0-or-later
 """
