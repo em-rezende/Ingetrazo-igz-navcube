@@ -13,8 +13,17 @@ import traceback
 import unicodedata
 from dataclasses import dataclass, fields
 
-from PySide6.QtCore import QLocale, QSettings, Qt
-from PySide6.QtGui import QAction
+from PySide6.QtCore import QByteArray, QLocale, QRect, QSettings, QSize, Qt
+from PySide6.QtGui import (
+    QAction,
+    QColor,
+    QIcon,
+    QIconEngine,
+    QPainter,
+    QPalette,
+    QPixmap,
+)
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication, QMainWindow, QWidget
 
 try:                                    # Qt6: lives in its own module
@@ -24,8 +33,11 @@ except ImportError:                     # pragma: no cover
 
 _PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _I18N_DIR = os.path.join(_PACKAGE_DIR, "i18n")
+_ICONS_DIR = os.path.join(_PACKAGE_DIR, "icons")
 DEFAULT_LOCALE = "en-US"
 _strings = {}
+_svg_cache: dict[str, str] = {}
+_renderer_cache: dict[tuple[str, str, str], QSvgRenderer] = {}
 
 
 # ------------------------------------------------------------------ i18n
@@ -766,3 +778,190 @@ class IngeTrazoHost(Host):
         self._style_flags[key] = enabled
         self._invalidate_viewport_caches(vp)
         return False
+
+
+# ------------------------------------------------------------------ icons
+# Loader dinâmico de ícones: o SVG é lido com currentColor/__ACCENT__ e
+# substituído em tempo de pintura pelas cores do tema do IngeTrazo
+# (Icon line colour + Accent colour). Espelha views.icons dos plugins oficiais.
+
+def _theme_ink() -> QColor:
+    """Cor das linhas: respeita 'Icon line colour' e o tema Light/Dark."""
+    try:
+        from views.theme import icon_ink
+        c = icon_ink()
+        if isinstance(c, QColor) and c.isValid():
+            return c
+    except Exception:
+        pass
+    try:
+        app = QApplication.instance()
+        if app is not None:
+            return app.palette().color(QPalette.ColorRole.WindowText)
+    except Exception:
+        pass
+    return QColor(40, 44, 52)
+
+
+def _theme_accent() -> QColor:
+    """Cor de destaque: respeita 'Accent colour'."""
+    try:
+        from views.theme import accent_color
+        c = accent_color()
+        if isinstance(c, QColor) and c.isValid():
+            return c
+    except Exception:
+        pass
+    return QColor(232, 116, 42)
+
+
+def _read_svg(path: str) -> str:
+    if path in _svg_cache:
+        return _svg_cache[path]
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            text = f.read()
+    except Exception:
+        text = ""
+    _svg_cache[path] = text
+    return text
+
+
+def _tinted_svg_bytes(path: str) -> bytes:
+    text = _read_svg(path)
+    if not text:
+        return b""
+    ink = _theme_ink().name()
+    accent = _theme_accent().name()
+    return (
+        text
+        .replace("currentColor", ink)
+        .replace("__ACCENT__", accent)
+        .replace("var(--accent)", accent)
+        .replace("var(--icon-accent)", accent)
+    ).encode("utf-8")
+
+
+def _renderer_for(path: str) -> QSvgRenderer:
+    """QSvgRenderer do SVG já tingido, em cache por (arquivo, ink, accent)."""
+    text = _read_svg(path)
+    if not text:
+        return QSvgRenderer()
+    ink = _theme_ink().name()
+    accent = _theme_accent().name()
+    cache_key = (path, ink, accent)
+    cached = _renderer_cache.get(cache_key)
+    if cached is not None:
+        return cached
+    renderer = QSvgRenderer(QByteArray(_tinted_svg_bytes(path)))
+    if renderer.isValid():
+        _renderer_cache[cache_key] = renderer
+    return renderer
+
+
+def _is_valid_svg(path: str) -> bool:
+    return _renderer_for(path).isValid()
+
+
+class _SvgThemeEngine(QIconEngine):
+    """Desenha o SVG em qualquer tamanho com ink/accent atuais.
+
+    A espessura do traço fica no viewBox do SVG e escala proporcionalmente
+    ao tamanho pedido — mesma convenção dos ícones nativos do IngeTrazo.
+    O ``paint()`` é vetorial (acompanha o devicePixelRatio do painter) e
+    ``scaledPixmap()`` devolve o pixmap já na escala pedida, para os menus e
+    estilos que desenham pixmaps em vez de pintar o ícone.
+    """
+
+    def __init__(self, svg_path: str) -> None:
+        super().__init__()
+        self._path = svg_path
+
+    def clone(self):
+        return _SvgThemeEngine(self._path)
+
+    def key(self):
+        return (
+            f"igz_navcube:{self._path}:"
+            f"{_theme_ink().name()}:{_theme_accent().name()}"
+        )
+
+    def paint(self, painter, rect, mode, state):
+        r = _renderer_for(self._path)
+        if not r.isValid():
+            return
+        painter.save()
+        if mode == QIcon.Disabled:
+            painter.setOpacity(painter.opacity() * 0.35)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        r.render(painter, rect)
+        painter.restore()
+
+    def pixmap(self, size, mode, state):
+        return self.scaledPixmap(size, mode, state, 1.0)
+
+    def scaledPixmap(self, size, mode, state, scale):
+        """Pixmap em ``scale`` px físicos por px lógico (nítido em HiDPI).
+
+        O pixmap sai com o ``devicePixelRatio`` pedido, por isso o
+        :class:`QPainter` desenha em pixels lógicos e o Qt o mostra no
+        tamanho certo — igual ao ``mark_pixmap()`` do host.
+        """
+        dpr = max(1.0, float(scale or 1.0))
+        width = max(1, int(round(size.width() * dpr)))
+        height = max(1, int(round(size.height() * dpr)))
+        pm = QPixmap(width, height)
+        pm.setDevicePixelRatio(dpr)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        self.paint(p, QRect(0, 0, size.width(), size.height()), mode, state)
+        p.end()
+        return pm
+
+
+def load_icon(base_name: str, window=None) -> QIcon:
+    """Carrega um SVG que segue ink, Icon line colour e Accent do tema.
+
+    Só existe o ícone padrão (``<base_name>.svg``) — não há variantes
+    ``_light.svg``: as cores são trocadas no render pelo ``_SvgThemeEngine``.
+    """
+    if not base_name or not os.path.isdir(_ICONS_DIR):
+        return QIcon()
+    if base_name.endswith(".svg"):
+        base_name = base_name[:-4]
+
+    path = os.path.join(_ICONS_DIR, base_name + ".svg")
+    if os.path.isfile(path) and _is_valid_svg(path):
+        return QIcon(_SvgThemeEngine(path))
+    return QIcon()
+
+
+# ------------------------------------------------------------------ icon size
+def toolbar_icon_size() -> QSize:
+    """Tamanho oficial dos ícones de toolbar do IngeTrazo (px).
+
+    Lê a preferência via ``views.icons.toolbar_icon_px()``, que devolve o
+    valor de Preferences ▸ General ▸ Toolbar icons — ``TOOLBAR_ICON_SIZES``
+    do host: Small 20 px (padrão), Normal 24 px, Large 32 px, Extra large
+    40 px. Cai para 24 px se o host não expuser a API.
+    """
+    try:
+        from views.icons import toolbar_icon_px
+        px = int(toolbar_icon_px())
+        if px > 0:
+            return QSize(px, px)
+    except Exception:
+        pass
+    return QSize(24, 24)
+
+
+def apply_icon_size(toolbar) -> None:
+    """Aplica o tamanho oficial na QToolBar (idempotente)."""
+    if toolbar is None:
+        return
+    try:
+        size = toolbar_icon_size()
+        if size.isValid():
+            toolbar.setIconSize(size)
+    except Exception:
+        pass

@@ -1,6 +1,18 @@
 """Core modules for igz_navcube."""
-from .core import (CORNERS, Host, IngeTrazoHost, NavCubeSettings,
-                   OPACITY_RANGE, SIZE_RANGE, _host_language, load_language, tr)
+from .core import (
+    CORNERS,
+    Host,
+    IngeTrazoHost,
+    NavCubeSettings,
+    OPACITY_RANGE,
+    SIZE_RANGE,
+    _host_language,
+    apply_icon_size,
+    load_icon,
+    load_language,
+    toolbar_icon_size,
+    tr,
+)
 from .dialogs import SettingsDialog
 from .igz_navcube import NavCubePlugin, register, unregister
 from . import navcube_math
@@ -18,7 +30,10 @@ __all__ = [
     "NavCubeOverlay",
     "navcube_math",
     "_host_language",
+    "apply_icon_size",
+    "load_icon",
     "load_language",
+    "toolbar_icon_size",
     "tr",
     "register",
     "unregister",

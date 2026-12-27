@@ -25,6 +25,7 @@ An interactive, CAD-style 3D Navigation Cube overlay for **IngeTrazo**, inspired
 * **Live Configuration Dialog**: Adjust opacity, size, corner position, hover opacity behavior, animated transitions, and the visibility of individual controls (Home button, orbit arrows, compass, perspective button, and visual styles menu) in real time with live preview and instant rollback on cancel.
 * **Seamless Menu Integration**: Adds a toolbar button and automatically embeds a dedicated submenu inside the host application's **Extensions** menu with synchronized check states.
 * **Multi-Language Support (i18n)**: Automatic language detection and dynamic switching for English (`en-US`), Portuguese (`pt-BR`), German (`de`), Spanish (`es`), French (`fr`), Italian (`it`), and Simplified Chinese (`zh`). The Visual Styles and Projection commands follow IngeTrazo's own translations in every language it ships; when the plugin has no file for a language, its labels fall back to English but the commands keep working.
+* **Theme-Aware Icons**: Each action uses a single SVG whose stroke colour follows IngeTrazo's **Icon line colour** / Light-Dark theme (`views.theme.icon_ink()`) and whose filled areas follow **Accent colour** (`views.theme.accent_color()`) — no `_light` duplicates. Icons are drawn at IngeTrazo's toolbar size (`views.icons.toolbar_icon_px()`: **Small 20 px** (default), **Normal 24 px**, **Large 32 px**, **Extra large 40 px**), rendered crisp at the screen's device pixel ratio, and repaint when the preference or theme changes.
 
 ---
 
@@ -63,13 +64,13 @@ igz_navcube/
 | File / Folder | Description |
 | --- | --- |
 | `__init__.py` | Plugin entry point for IngeTrazo. Dynamically loads the core modules safely without namespace collision. |
-| `core/core.py` | Core host adapter (`IngeTrazoHost`), native **Standard Views** bridge, projection & visual style synchronization, settings persistence via `QSettings`, and multi-language loading logic. |
+| `core/core.py` | Core host adapter (`IngeTrazoHost`), native **Standard Views** bridge, projection & visual style synchronization, settings persistence via `QSettings`, multi-language loading logic, and the theme-aware icon loader (`load_icon()` + `_SvgThemeEngine`) with the official icon-size helpers `toolbar_icon_size()` / `apply_icon_size()`. |
 | `core/igz_navcube.py` | Plugin life-cycle management (`setup`, `teardown`), toolbar creation, and **Extensions** menu integration. |
 | `core/overlay.py` | High-performance frameless PySide6 translucent widget (`NavCubeOverlay`) handling custom 3D rendering, compass drawing, Home/Perspective/Visual Styles controls, mouse interactions, dragging, and camera interpolation. |
 | `core/dialogs.py` | `SettingsDialog` offering interactive sliders, dropdowns, and checkboxes for real-time live preview. |
 | `core/navcube_math.py` | Pure-Python vector, quaternion, projection, and matrix transformation library without PySide dependencies. |
 | `i18n/*.json` | Internationalization dictionary files mapping translation keys for all UI components. |
-| `icons/` | Custom vector icons (`SVG`) for the toolbar, menu items, and dialog buttons. |
+| `icons/*.svg` | One theme-aware SVG per action, using `currentColor` for lines and `__ACCENT__` for the filled shapes (each icon keeps its own `fill-opacity`); both colours are replaced at paint time from `views.theme`. |
 
 ---
 

@@ -10,14 +10,13 @@ import os
 import sys
 import unicodedata
 
-from PySide6.QtCore import QPointF, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QPointF, Qt, QTimer
 from PySide6.QtGui import (QAction, QColor, QIcon, QPainter, QPainterPath,
                            QPalette, QPixmap, QPolygonF, QTransform)
 from PySide6.QtWidgets import QApplication, QMainWindow, QMenu, QToolBar
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _PACKAGE_DIR = os.path.dirname(_HERE)
-_ICON_DIR = os.path.join(_PACKAGE_DIR, "icons")
 
 
 def _load_sibling(alias, filename):
@@ -37,7 +36,7 @@ def _load_sibling(alias, filename):
 
 try:
     from .core import (IngeTrazoHost, NavCubeSettings, _host_language,
-                       load_language, tr)
+                       apply_icon_size, load_icon, load_language, tr)
     from .dialogs import SettingsDialog
     from .overlay import NavCubeOverlay
 except ImportError:
@@ -48,8 +47,10 @@ except ImportError:
     IngeTrazoHost = _core_mod.IngeTrazoHost
     NavCubeSettings = _core_mod.NavCubeSettings
     _host_language = _core_mod._host_language
+    apply_icon_size = _core_mod.apply_icon_size
     load_language = _core_mod.load_language
     tr = _core_mod.tr
+    load_icon = _core_mod.load_icon
     SettingsDialog = _dialogs_mod.SettingsDialog
     NavCubeOverlay = _overlay_mod.NavCubeOverlay
 
@@ -58,12 +59,11 @@ _plugin = None
 
 # ----------------------------------------------------------------- icons
 def _svg_icon(name, fallback):
-    """Load icons/<name>; fall back to the painted icon if the SVG can't render."""
-    path = os.path.join(_ICON_DIR, name)
-    if os.path.isfile(path):
-        icon = QIcon(path)
-        if not icon.isNull() and not icon.pixmap(32, 32).isNull():
-            return icon
+    """Load icons/<name> through the theme-aware loader; fall back to the
+    painted icon if the SVG is missing or can't render."""
+    icon = load_icon(name)
+    if not icon.isNull():
+        return icon
     return fallback()
 
 
@@ -117,6 +117,33 @@ def _norm_menu_title(title: str) -> str:
     return "".join(ch for ch in without_accents if ch.isalnum())
 
 
+# ---------------------------------------------------------------- theme watch
+class _ThemeWatch(QObject):
+    """Reloads the tracked icon actions when the theme/accent changes.
+
+    The QIconEngine key already changes with the theme, but QIcon caches the
+    pixmaps internally; calling setIcon() again forces the next paint to call
+    the engine with the new colours.
+    """
+
+    def __init__(self, actions, refresh):
+        super().__init__()
+        self._actions = actions
+        self._refresh = refresh
+
+    def eventFilter(self, obj, event):  # noqa: N802
+        if event.type() in (
+            QEvent.PaletteChange,
+            QEvent.ApplicationPaletteChange,
+            QEvent.StyleChange,
+        ):
+            try:
+                self._refresh(self._actions)
+            except Exception:
+                pass
+        return False
+
+
 # ---------------------------------------------------------------- plugin
 class NavCubePlugin:
     def __init__(self, host):
@@ -130,6 +157,8 @@ class NavCubePlugin:
         self._navcube_menu = None
         self._menu_toggle_action = None
         self._menu_settings_action = None
+        self._icon_actions = []
+        self._theme_watch = None
 
     def _find_or_create_extensions_menu(self, win):
         if not isinstance(win, QMainWindow):
@@ -268,6 +297,13 @@ class NavCubePlugin:
             self._menu_toggle_action.setChecked(enabled)
             self._menu_toggle_action.blockSignals(False)
 
+    def _refresh_icons(self, actions):
+        for action, icon_name, fallback in actions:
+            try:
+                action.setIcon(_svg_icon(icon_name, fallback))
+            except Exception:
+                pass
+
     def setup(self):
         if self.host.main_window() is None:
             raise RuntimeError("igz_navcube: main window not ready")
@@ -278,6 +314,12 @@ class NavCubePlugin:
 
         tb = QToolBar(tr("navcube.toolbar.title"))
         tb.setObjectName("igz_navcube_toolbar")
+        tb.setToolButtonStyle(Qt.ToolButtonIconOnly)
+
+        # Tamanho oficial do IngeTrazo (Preferences ▸ General ▸ Toolbar icons:
+        # Small 20 px — padrão —, Normal 24 px, Large 32 px, Extra large 40 px),
+        # lido via views.icons.toolbar_icon_px().
+        apply_icon_size(tb)
 
         self.act_toggle = QAction(_svg_icon("navcube.svg", icon_cube), tr("navcube.action.toggle"), tb)
         self.act_toggle.setToolTip(tr("navcube.action.toggle.tip"))
@@ -297,6 +339,35 @@ class NavCubePlugin:
 
         self._sync_toggle_state(self.settings.enabled)
         self.overlay.set_active(self.settings.enabled)
+
+        # --- Theme watch: reaplica os ícones quando o tema/accent muda ---
+        self._icon_actions = [
+            (self.act_toggle, "navcube.svg", icon_cube),
+            (self.act_settings, "navcube_settings.svg", icon_gear),
+        ]
+        if self._menu_toggle_action is not None:
+            self._icon_actions.append(
+                (self._menu_toggle_action, "navcube.svg", icon_cube)
+            )
+        if self._menu_settings_action is not None:
+            self._icon_actions.append(
+                (self._menu_settings_action, "navcube_settings.svg", icon_gear)
+            )
+
+        win = self.host.main_window()
+        if win is not None:
+            self._theme_watch = _ThemeWatch(self._icon_actions, self._refresh_icons)
+            win.installEventFilter(self._theme_watch)
+
+        # Reaplica o tamanho oficial dos ícones quando o usuário muda
+        # Preferences ▸ General ▸ Toolbar icons em runtime (hosts recentes
+        # também releem os QToolBar filhos; isto cobre os que não emitem).
+        def _sync_toolbar_icon_size(*_a, **_k):
+            apply_icon_size(self.toolbar)
+        try:
+            win.iconSizeChanged.connect(_sync_toolbar_icon_size)
+        except Exception:
+            pass
 
         # Monitora a mudança de idioma do IngeTrazo
         self._lang_timer = QTimer()
@@ -358,6 +429,16 @@ class NavCubePlugin:
     def teardown(self):
         if getattr(self, "_lang_timer", None) is not None:
             self._lang_timer.stop()
+        if self._theme_watch is not None:
+            win = self.host.main_window()
+            if win is not None:
+                try:
+                    win.removeEventFilter(self._theme_watch)
+                except Exception:
+                    pass
+            self._theme_watch.deleteLater()
+            self._theme_watch = None
+        self._icon_actions = []
         if self._navcube_menu is not None:
             if self._extensions_menu is not None:
                 self._extensions_menu.removeAction(self._navcube_menu.menuAction())

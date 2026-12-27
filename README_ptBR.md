@@ -24,6 +24,7 @@ Um cubo de navegação 3D interativo no estilo CAD para o **IngeTrazo**, inspira
 * **Diálogo de Configuração em Tempo Real**: Ajuste opacidade, tamanho, posição nos cantos da tela, comportamento de opacidade ao passar o mouse, transições animadas e a visibilidade individual dos controles (vista inicial, setas de órbita, bússola, botão de perspectiva e seta de estilos visuais) com pré-visualização ao vivo e restauração imediata ao cancelar.
 * **Integração Perfeita com Menus**: Adiciona um botão na barra de ferramentas e insere automaticamente um submenu dedicado no menu **Extensions** (Extensões) da janela principal, com estados de alternância (*toggle*) sincronizados.
 * **Suporte Multilíngue (i18n)**: Detecção automática e alternância dinâmica de idioma para inglês (`en-US`), português do Brasil (`pt-BR`), alemão (`de`), espanhol (`es`), francês (`fr`), italiano (`it`) e chinês simplificado (`zh`). Os comandos de Estilos Visuais e Projeção seguem as traduções do próprio IngeTrazo em todos os idiomas que ele oferece; quando o plugin não tem arquivo para um idioma, os rótulos caem para inglês, mas os comandos continuam funcionando.
+* **Ícones com o Tema do IngeTrazo**: Cada ação usa um único SVG cujas linhas seguem **Icon line colour** / tema Claro-Escuro do IngeTrazo (`views.theme.icon_ink()`) e cujas áreas preenchidas seguem **Accent colour** (`views.theme.accent_color()`) — sem duplicatas `_light`. Os ícones são desenhados no tamanho oficial da barra de ferramentas (`views.icons.toolbar_icon_px()`: **Small 20 px** (padrão), **Normal 24 px**, **Large 32 px**, **Extra large 40 px**), renderizados nítidos na razão de pixels da tela e repintados quando o tema ou a preferência muda.
 
 ## Estrutura de Diretórios
 
@@ -58,13 +59,13 @@ igz_navcube/
 | Arquivo / Pasta | Descrição |
 | --- | --- |
 | `__init__.py` | Ponto de entrada do plugin para o IngeTrazo. Carrega os módulos internos de forma segura, prevenindo colisões de namespace no carregador dinâmico. |
-| `core/core.py` | Adaptador do aplicativo hospedeiro (`IngeTrazoHost`), ponte nativa com **Standard Views**, sincronização de projeção e estilos visuais, persistência de configurações via `QSettings` e sistema de carregamento de traduções. |
+| `core/core.py` | Adaptador do aplicativo hospedeiro (`IngeTrazoHost`), ponte nativa com **Standard Views**, sincronização de projeção e estilos visuais, persistência de configurações via `QSettings`, sistema de carregamento de traduções e o carregador de ícones com tema (`load_icon()` + `_SvgThemeEngine`), com os helpers de tamanho oficial `toolbar_icon_size()` / `apply_icon_size()`. |
 | `core/igz_navcube.py` | Gerenciamento do ciclo de vida do plugin (`setup`, `teardown`), criação da barra de ferramentas e integração com o menu **Extensions**. |
 | `core/overlay.py` | Widget PySide6 translúcido e sem bordas (`NavCubeOverlay`) responsável pela renderização 3D customizada, desenho da bússola, controles de vista inicial, perspectiva e estilos visuais, interações de mouse, arraste e interpolação da câmera. |
 | `core/dialogs.py` | Diálogo `SettingsDialog` com controles deslizantes, seletores e caixas de seleção interativas para pré-visualização em tempo real. |
 | `core/navcube_math.py` | Biblioteca matemática em Python puro (vetores, quatérnios, projeções e matrizes de transformação) sem dependências do Qt. |
 | `i18n/*.json` | Arquivos de dicionários de internacionalização contendo o mapeamento de chaves de tradução para toda a interface. |
-| `icons/` | Ícones vetoriais (`SVG`) para a barra de ferramentas, menus e botões de configuração. |
+| `icons/*.svg` | Um SVG com tema por ação, usando `currentColor` nas linhas e `__ACCENT__` nas áreas preenchidas (cada ícone mantém o seu próprio `fill-opacity`); as duas cores são substituídas em tempo de pintura a partir de `views.theme`. |
 
 ## Instalação e Configuração
 
